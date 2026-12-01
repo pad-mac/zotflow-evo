@@ -13,6 +13,7 @@
 import React, { useEffect, useRef, useState } from "react";
 
 import { draggedItemsLibrary, readDraggedItems } from "ui/evo-library/actions";
+import { dragHasFiles } from "ui/evo-library/file-drop";
 import { Icon } from "ui/evo-library/parts";
 import {
     PINNED_SIBLINGS,
@@ -58,6 +59,16 @@ export interface CollectionPaneProps {
         items: DraggedItems,
         collection: { libraryID: number; key: string; name: string },
         move: boolean,
+    ) => void;
+    /**
+     * Files dropped on a collection or a library row (`collectionKey` null);
+     * `shift`: Shift was held (no metadata retrieval). Called during the drop
+     * event, so the files can still be read from `dataTransfer`.
+     */
+    onDropFiles: (
+        dataTransfer: DataTransfer,
+        target: { libraryID: number; collectionKey: string | null },
+        shift: boolean,
     ) => void;
     /**
      * A collection dragged elsewhere: into `parentKey` (null: the top of
@@ -167,6 +178,7 @@ export function CollectionPane({
     onMenu,
     onReorder,
     onDropItems,
+    onDropFiles,
     onMove,
     renaming,
     onRenamed,
@@ -325,6 +337,13 @@ export function CollectionPane({
                         setMark({ row, where: zone });
                     return;
                 }
+                if (dragHasFiles(e.dataTransfer)) {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "copy";
+                    if (mark?.row !== row || mark.where !== "into")
+                        setMark({ row, where: "into" });
+                    return;
+                }
                 const library = draggedItemsLibrary(e.dataTransfer);
                 if (library === null || library !== node.libraryID) return;
                 e.preventDefault();
@@ -374,6 +393,14 @@ export function CollectionPane({
                     }
                     return;
                 }
+                if (dragHasFiles(e.dataTransfer)) {
+                    onDropFiles(
+                        e.dataTransfer,
+                        { libraryID: node.libraryID, collectionKey: node.key },
+                        e.shiftKey,
+                    );
+                    return;
+                }
                 const items = readDraggedItems(e.dataTransfer);
                 if (!items || items.libraryID !== node.libraryID) return;
                 onDropItems(
@@ -402,6 +429,12 @@ export function CollectionPane({
         };
         return {
             onDragOver: (e: React.DragEvent) => {
+                if (dragHasFiles(e.dataTransfer)) {
+                    e.preventDefault();
+                    e.dataTransfer.dropEffect = "copy";
+                    if (mark?.row !== row) setMark({ row, where: "into" });
+                    return;
+                }
                 if (
                     !Array.from(e.dataTransfer.types).includes(
                         MIME_COLLECTION,
@@ -419,6 +452,17 @@ export function CollectionPane({
                 setMark((m) => (m?.row === row ? null : m));
             },
             onDrop: (e: React.DragEvent) => {
+                if (dragHasFiles(e.dataTransfer)) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setMark(null);
+                    onDropFiles(
+                        e.dataTransfer,
+                        { libraryID, collectionKey: null },
+                        e.shiftKey,
+                    );
+                    return;
+                }
                 if (!Array.from(e.dataTransfer.types).includes(MIME_COLLECTION))
                     return;
                 e.preventDefault();

@@ -34,6 +34,7 @@ import {
     restoreCollection,
     trashCollection,
 } from "ui/evo-library/collection-edits";
+import { dropFilesOn, useFileDrop } from "ui/evo-library/file-drop";
 import { ItemDetails, useItemDetails } from "ui/evo-library/ItemDetails";
 import { ItemTable } from "ui/evo-library/ItemTable";
 import {
@@ -266,6 +267,11 @@ export function LibraryBrowser({
         [target, subcollections],
     );
     const { rows, loading } = useScopeRows(scope);
+    const fileDrop = useFileDrop(
+        scope && !scope.trash
+            ? { libraryID: scope.libraryID, collectionKey: scope.collectionKey }
+            : null,
+    );
     const table = useTableSettings("library");
     const sel = useSelection(rows, filter, table.sort);
     const editing = useRowEditing(scope, sel, bodyRef);
@@ -506,6 +512,7 @@ export function LibraryBrowser({
                         })
                     }
                     indent={services.settings.evoCollectionIndent !== false}
+                    onDropFiles={dropFilesOn}
                     onDropItems={(items, collection, move) =>
                         void (move && items.fromCollection
                             ? moveItemsToCollection(
@@ -545,7 +552,13 @@ export function LibraryBrowser({
                 className="zotflow-evo-split"
                 onPointerDown={(e) => resize("collections", e)}
             />
-            <div className="zotflow-evo-pane is-items">
+            <div
+                className={
+                    "zotflow-evo-pane is-items" +
+                    (fileDrop.over ? " is-file-drop" : "")
+                }
+                {...fileDrop.handlers}
+            >
                 <div className="zotflow-evo-toolbar">
                     <span className="zotflow-evo-toolbar-title" title={name}>
                         {name}

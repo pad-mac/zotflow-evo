@@ -25,6 +25,7 @@ import {
     setItemsDrag,
 } from "ui/evo-library/actions";
 import { ItemDetails, useItemDetails } from "ui/evo-library/ItemDetails";
+import { useFileDrop } from "ui/evo-library/file-drop";
 import { ItemTable } from "ui/evo-library/ItemTable";
 import { showItemMenu, showSortMenu } from "ui/evo-library/menus";
 import {
@@ -123,6 +124,11 @@ export function CollectionTab({
     }, [name, scope.libraryID, scope.collectionKey]);
 
     const stableScope = useMemo(() => scope, [scope]);
+    const fileDrop = useFileDrop(
+        scope.trash
+            ? null
+            : { libraryID: scope.libraryID, collectionKey: scope.collectionKey },
+    );
     const { rows, loading } = useScopeRows(stableScope);
     const table = useTableSettings("collection");
     const sel = useSelection(rows, filter, table.sort);
@@ -167,7 +173,12 @@ export function CollectionTab({
     };
 
     return (
-        <div className="zotflow-evo-colltab">
+        <div
+            className={
+                "zotflow-evo-colltab" + (fileDrop.over ? " is-file-drop" : "")
+            }
+            {...fileDrop.handlers}
+        >
             <div className="zotflow-evo-colltab-title" title={name}>
                 {name}
             </div>
