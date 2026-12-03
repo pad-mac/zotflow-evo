@@ -327,12 +327,13 @@ describe("handleSourceLinkDrop", () => {
     it("leaves other drops, and drops with keys it has no use for, alone", () => {
         const e = fakeEditor("x", { line: 0, ch: 1 });
         expect(handleSourceLinkDrop(dropOf(undefined), e.editor, info)).toBe(false);
-        for (const mods of [
+        const combos: Record<string, boolean>[] = [
             { shiftKey: true }, // footnotes off
             { ctrlKey: true, shiftKey: true },
             { altKey: true, ctrlKey: true },
             { altKey: true, shiftKey: true },
-        ]) {
+        ];
+        for (const mods of combos) {
             const evt = dropOf([item("AAAA")], mods);
             expect(handleSourceLinkDrop(evt, e.editor, info)).toBe(false);
             expect(evt.defaultPrevented).toBe(false);

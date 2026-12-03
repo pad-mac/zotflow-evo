@@ -232,6 +232,8 @@ export function createFakeChild() {
         setToolbarHidden: vi.fn((_hidden: boolean) => Promise.resolve(true)),
         setNoteStrip: vi.fn((_settings: unknown) => Promise.resolve(true)),
         evoNavigateBack: vi.fn(async () => true),
+        evoGoToPage: vi.fn(async (_value: string) => true),
+        evoEditPage: vi.fn(async () => false),
         evoSectionContext: vi.fn(async () => null),
         destroy: vi.fn(() => Promise.resolve(true)),
     };
