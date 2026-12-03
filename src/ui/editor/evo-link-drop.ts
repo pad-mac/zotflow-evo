@@ -5,8 +5,11 @@
  * further lines continue it.
  *
  * Shift held: one numbered footnote at the drop citing them all, Pandoc's
- * citation without a page (`[^1]: [@a; @b]`). Another key held is left to
- * the citation formats of `citation-helper.ts`. See FORK.md.
+ * citation without a page (`[^1]: [@a; @b]`). Ctrl/Cmd held: the same
+ * links, readable ("Kittler - 1980 - Autorschaft und Liebe" as their text).
+ * Alt held: their bibliography entries as plain text, in the active
+ * citation style (as Zotero's Edit → Copy Bibliography). Other keys are
+ * left to the citation formats of `citation-helper.ts`. See FORK.md.
  */
 import { TFile } from "obsidian";
 
@@ -25,7 +28,26 @@ export const ZOTFLOW_SOURCE_LINKS_MIME = "application/zotflow-source-links";
 /** What a drag from the library browser carries. */
 export interface SourceLinksPayload {
     type: "zotflow-source-links";
-    items: { libraryID: number; key: string }[];
+    /** `label`: the readable link's text (Ctrl/Cmd), made where the drag starts. */
+    items: { libraryID: number; key: string; label?: string }[];
+}
+
+/** What a drop of library items with the keys held inserts. */
+export type SourceLinkDropKind = "link" | "readable" | "bibliography" | "footnote";
+
+/** The kind of a drop from the keys held, or null when other keys are held (left to the citation formats). */
+export function sourceLinkDropKind(evt: {
+    shiftKey: boolean;
+    ctrlKey: boolean;
+    metaKey: boolean;
+    altKey: boolean;
+}): SourceLinkDropKind | null {
+    const mod = evt.ctrlKey || evt.metaKey;
+    if (!evt.shiftKey && !mod && !evt.altKey) return "link";
+    if (evt.shiftKey && !mod && !evt.altKey) return "footnote";
+    if (mod && !evt.shiftKey && !evt.altKey) return "readable";
+    if (evt.altKey && !evt.shiftKey && !mod) return "bibliography";
+    return null;
 }
 
 export function parseSourceLinksPayload(raw: string): SourceLinksPayload | null {
@@ -33,11 +55,17 @@ export function parseSourceLinksPayload(raw: string): SourceLinksPayload | null 
         const parsed = JSON.parse(raw) as Partial<SourceLinksPayload> | null;
         if (parsed?.type !== "zotflow-source-links") return null;
         if (!Array.isArray(parsed.items)) return null;
-        const items = parsed.items.filter(
-            (item) =>
-                typeof item?.libraryID === "number" &&
-                typeof item.key === "string",
-        );
+        const items = parsed.items
+            .filter(
+                (item) =>
+                    typeof item?.libraryID === "number" &&
+                    typeof item.key === "string",
+            )
+            .map((item) => ({
+                libraryID: item.libraryID,
+                key: item.key,
+                ...(typeof item.label === "string" && item.label ? { label: item.label } : {}),
+            }));
         return items.length ? { type: "zotflow-source-links", items } : null;
     } catch {
         return null;
@@ -83,6 +111,8 @@ export function planLinkDrop(
 async function sourceNoteLink(
     item: { libraryID: number; key: string },
     sourcePath: string,
+    // ZotFlow Evo: the link's text (a readable link).
+    alias?: string,
 ): Promise<string | null> {
     let path = services.indexService.getFileByKey(item.key)?.path;
     if (!path) {
@@ -96,10 +126,10 @@ async function sourceNoteLink(
     const file = services.app.vault.getAbstractFileByPath(path);
     if (file instanceof TFile) {
         // As the user's settings write links (wikilink or markdown, path form).
-        return services.app.fileManager.generateMarkdownLink(file, sourcePath);
+        return services.app.fileManager.generateMarkdownLink(file, sourcePath, undefined, alias);
     }
     // Just created and not in the vault's index yet.
-    return `[[${path.replace(/\.md$/i, "")}]]`;
+    return `[[${path.replace(/\.md$/i, "")}${alias ? `|${alias}` : ""}]]`;
 }
 
 /**
@@ -112,16 +142,23 @@ export function handleSourceLinkDrop(
     info: MarkdownView | MarkdownFileInfo,
 ): boolean {
     if (evt.defaultPrevented) return false;
-    const shiftOnly = evt.shiftKey && !evt.ctrlKey && !evt.metaKey && !evt.altKey;
-    if (!shiftOnly && (evt.shiftKey || evt.ctrlKey || evt.metaKey || evt.altKey)) return false;
+    const kind = sourceLinkDropKind(evt);
+    if (!kind) return false;
     const raw = evt.dataTransfer?.getData(ZOTFLOW_SOURCE_LINKS_MIME);
     const payload = raw ? parseSourceLinksPayload(raw) : null;
     if (!payload) return false;
+    // A drag carrying a citation of its own (the sidebar's item tree) keeps
+    // the citation formats for the keys.
+    if (kind !== "link" && evt.dataTransfer?.getData(ZOTFLOW_CITATION_MIME)) return false;
 
-    if (shiftOnly) {
-        // A drag carrying a citation of its own (the sidebar's item tree) is
-        // left to the citation formats; without numbered footnotes too.
-        if (evt.dataTransfer?.getData(ZOTFLOW_CITATION_MIME)) return false;
+    if (kind === "bibliography") {
+        evt.preventDefault();
+        dropAsBibliography(editor, takeDropPosition(evt, editor), payload.items);
+        return true;
+    }
+
+    if (kind === "footnote") {
+        // Without numbered footnotes: left to the citation formats.
         if (!services.settings.evoFootnotes) return false;
         evt.preventDefault();
         dropAsFootnote(editor, takeDropPosition(evt, editor), payload.items);
@@ -138,7 +175,11 @@ export function handleSourceLinkDrop(
         let failed = 0;
         for (const item of payload.items) {
             try {
-                const link = await sourceNoteLink(item, sourcePath);
+                const link = await sourceNoteLink(
+                    item,
+                    sourcePath,
+                    kind === "readable" ? item.label : undefined,
+                );
                 if (link) links.push(link);
                 else failed += 1;
             } catch (error) {
@@ -163,12 +204,7 @@ export function handleSourceLinkDrop(
         // The notes may have been created meanwhile; if this note changed,
         // insert where the cursor is now.
         const at = editor.getValue() === baselineDoc ? pos : editor.getCursor();
-        const plan = planLinkDrop(editor.getLine(at.line), links);
-        editor.replaceRange(plan.atCursor, at);
-        const lineEnd = { line: at.line, ch: editor.getLine(at.line).length };
-        editor.replaceRange(plan.afterLine, lineEnd);
-        const end = editor.posToOffset(lineEnd) + plan.afterLine.length;
-        editor.setCursor(editor.offsetToPos(end));
+        insertLines(editor, at, links);
     })().catch((error) => {
         services.logService.error(
             "Failed to insert source note links",
@@ -181,6 +217,47 @@ export function handleSourceLinkDrop(
         );
     });
     return true;
+}
+
+/** Puts `lines` at `pos`: the first there, the others on lines of their own after it (as links). */
+function insertLines(editor: Editor, pos: EditorPosition, lines: string[]): void {
+    const plan = planLinkDrop(editor.getLine(pos.line), lines);
+    editor.replaceRange(plan.atCursor, pos);
+    const lineEnd = { line: pos.line, ch: editor.getLine(pos.line).length };
+    editor.replaceRange(plan.afterLine, lineEnd);
+    const end = editor.posToOffset(lineEnd) + plan.afterLine.length;
+    editor.setCursor(editor.offsetToPos(end));
+}
+
+/**
+ * ZotFlow Evo: items dropped with Alt — their bibliography entries as plain
+ * text in the active citation style, one per line, in the style's order.
+ */
+function dropAsBibliography(
+    editor: Editor,
+    pos: EditorPosition,
+    items: SourceLinksPayload["items"],
+): void {
+    const baselineDoc = editor.getValue();
+    (async () => {
+        const { workerBridge } = await import("bridge");
+        const entries = (
+            await workerBridge.libraryTemplate.renderBibliographyText(
+                items.map(({ libraryID, key }) => ({ libraryID, key })),
+            )
+        )
+            .map((entry) => entry.replace(/\s+/g, " ").trim())
+            .filter(Boolean);
+        if (!entries.length) {
+            services.notificationService.notify("warning", "Could not make a bibliography of the items.");
+            return;
+        }
+        const at = editor.getValue() === baselineDoc ? pos : editor.getCursor();
+        insertLines(editor, at, entries);
+    })().catch((error) => {
+        services.logService.error("Failed to insert the bibliography", "EvoLinkDrop", error);
+        services.notificationService.notify("error", "Could not insert the bibliography.");
+    });
 }
 
 /**

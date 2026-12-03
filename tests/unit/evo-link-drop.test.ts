@@ -9,8 +9,10 @@ import {
     handleSourceLinkDrop,
     parseSourceLinksPayload,
     planLinkDrop,
+    sourceLinkDropKind,
     ZOTFLOW_SOURCE_LINKS_MIME,
 } from "ui/editor/evo-link-drop";
+import { readableLinkLabel, shortTitleOf } from "utils/evo-library-model";
 
 import type { Editor, MarkdownView } from "obsidian";
 
@@ -25,6 +27,8 @@ interface MockState {
     /** ZotFlow Evo: numbered footnotes on; the citations resolved for them. */
     evoFootnotes: boolean;
     resolved: { item: unknown; format: string }[];
+    /** ZotFlow Evo: the items a bibliography was asked for. */
+    bibliography: unknown[];
 }
 
 const state = vi.hoisted(() => ({
@@ -35,6 +39,7 @@ const state = vi.hoisted(() => ({
     notices: [],
     evoFootnotes: false,
     resolved: [],
+    bibliography: [],
 })) as unknown as MockState;
 
 vi.mock("services/services", () => ({
@@ -53,8 +58,8 @@ vi.mock("services/services", () => ({
                 },
             },
             fileManager: {
-                generateMarkdownLink: (file: TFile, sourcePath: string) =>
-                    `[[${file.path.replace(/\.md$/, "")}|from ${sourcePath}]]`,
+                generateMarkdownLink: (file: TFile, sourcePath: string, _sub?: string, alias?: string) =>
+                    `[[${file.path.replace(/\.md$/, "")}|${alias ?? `from ${sourcePath}`}]]`,
             },
         },
         get settings() {
@@ -83,6 +88,12 @@ vi.mock("services/services", () => ({
 
 vi.mock("bridge", () => ({
     workerBridge: {
+        libraryTemplate: {
+            renderBibliographyText: (items: { key: string }[]) => {
+                state.bibliography.push(...items);
+                return Promise.resolve(items.map((i) => `Entry ${i.key}.\n`));
+            },
+        },
         libraryNote: {
             ensureNotePath: (_libraryID: number, key: string) => {
                 state.ensured.push(key);
@@ -179,6 +190,7 @@ beforeEach(() => {
     state.notices = [];
     state.evoFootnotes = false;
     state.resolved = [];
+    state.bibliography = [];
 });
 
 describe("planLinkDrop", () => {
@@ -216,6 +228,43 @@ describe("planLinkDrop", () => {
     it("only real list markers start a list (a number with a full stop is one)", () => {
         expect(planLinkDrop("-not a list", ["[[a]]", "[[b]]"]).afterLine).toBe("\n[[b]]");
         expect(planLinkDrop("2024. A year", ["[[a]]", "[[b]]"]).afterLine).toBe("\n2025. [[b]]");
+    });
+});
+
+describe("sourceLinkDropKind", () => {
+    const k = (m: Partial<Record<"shiftKey" | "ctrlKey" | "metaKey" | "altKey", boolean>>) =>
+        sourceLinkDropKind({ shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...m });
+    it("one kind per key alone, none for two", () => {
+        expect(k({})).toBe("link");
+        expect(k({ shiftKey: true })).toBe("footnote");
+        expect(k({ ctrlKey: true })).toBe("readable");
+        expect(k({ metaKey: true })).toBe("readable");
+        expect(k({ altKey: true })).toBe("bibliography");
+        expect(k({ ctrlKey: true, shiftKey: true })).toBeNull();
+        expect(k({ altKey: true, metaKey: true })).toBeNull();
+    });
+});
+
+describe("readableLinkLabel", () => {
+    it("author - year - short title, leaving out what is missing", () => {
+        expect(readableLinkLabel({ creator: "Kittler", year: "1980", title: "Autorschaft und Liebe" })).toBe(
+            "Kittler - 1980 - Autorschaft und Liebe",
+        );
+        expect(readableLinkLabel({ creator: "", year: "", title: "Untitled" })).toBe("Untitled");
+        expect(readableLinkLabel({ creator: "Kittler and Potrpa", year: "2013", title: "A [b] | c" })).toBe(
+            "Kittler and Potrpa - 2013 - A b c",
+        );
+    });
+    it("the short title: Zotero's own, else the title before its subtitle", () => {
+        expect(shortTitleOf("Wie man abschafft, wovon man spricht: Der Gott der Philosophen", "")).toBe(
+            "Wie man abschafft, wovon man spricht",
+        );
+        expect(shortTitleOf("Long Title: With Subtitle", "Long")).toBe("Long");
+        expect(shortTitleOf("Was ist Aufklärung? Eine Antwort", undefined)).toBe("Was ist Aufklärung?");
+        expect(shortTitleOf("Grammophon Film Typewriter", undefined)).toBe("Grammophon Film Typewriter");
+        expect(shortTitleOf("<i>Discourse Networks</i> 1800/1900 — a reading", undefined)).toBe(
+            "Discourse Networks 1800/1900",
+        );
     });
 });
 
@@ -275,15 +324,49 @@ describe("handleSourceLinkDrop", () => {
         await vi.waitFor(() => expect(f.doc).toBe("One.[^zfcAAAA] Two.\n\n[^zfcAAAA]: [@aaaa]\n"));
     });
 
-    it("leaves other drops, and drops with a modifier key, alone", () => {
+    it("leaves other drops, and drops with keys it has no use for, alone", () => {
         const e = fakeEditor("x", { line: 0, ch: 1 });
         expect(handleSourceLinkDrop(dropOf(undefined), e.editor, info)).toBe(false);
-        for (const mod of ["shiftKey", "ctrlKey", "metaKey", "altKey"]) {
-            const evt = dropOf([item("AAAA")], { [mod]: true });
+        for (const mods of [
+            { shiftKey: true }, // footnotes off
+            { ctrlKey: true, shiftKey: true },
+            { altKey: true, ctrlKey: true },
+            { altKey: true, shiftKey: true },
+        ]) {
+            const evt = dropOf([item("AAAA")], mods);
             expect(handleSourceLinkDrop(evt, e.editor, info)).toBe(false);
             expect(evt.defaultPrevented).toBe(false);
         }
         expect(e.doc).toBe("x");
+    });
+
+    it("ZotFlow Evo: Ctrl/Cmd — the same links with readable text", async () => {
+        for (const mod of ["ctrlKey", "metaKey"]) {
+            const e = fakeEditor("see  here", { line: 0, ch: 4 });
+            const evt = dropOf([{ ...item("AAAA"), label: "Doe - 2024 - Things" }], { [mod]: true });
+            expect(handleSourceLinkDrop(evt, e.editor, info)).toBe(true);
+            await vi.waitFor(() => expect(e.doc).toBe("see [[Source/@doe2024|Doe - 2024 - Things]] here"));
+        }
+        // A note just made, not yet in the vault: linked by path, with the text.
+        const f = fakeEditor("", { line: 0, ch: 0 });
+        handleSourceLinkDrop(dropOf([{ ...item("NEWW"), label: "New - 2020 - It" }], { ctrlKey: true }), f.editor, info);
+        await vi.waitFor(() => expect(f.doc).toBe("[[Source/@NEWW|New - 2020 - It]]"));
+    });
+
+    it("ZotFlow Evo: Alt — bibliography entries as plain text, one per line", async () => {
+        const e = fakeEditor("- ", { line: 0, ch: 2 });
+        const evt = dropOf([item("AAAA"), item("BBBB")], { altKey: true });
+        expect(handleSourceLinkDrop(evt, e.editor, info)).toBe(true);
+        expect(evt.defaultPrevented).toBe(true);
+        await vi.waitFor(() => expect(e.doc).toBe("- Entry AAAA.\n- Entry BBBB."));
+        expect(state.bibliography).toEqual([item("AAAA"), item("BBBB")]);
+    });
+
+    it("ZotFlow Evo: Ctrl or Alt on a drag with a citation of its own (the item tree): left to the citation formats", () => {
+        const e = fakeEditor("x", { line: 0, ch: 1 });
+        const cite = '{"type":"zotflow-citation","libraryID":1,"key":"AAAA"}';
+        expect(handleSourceLinkDrop(dropOf([item("AAAA")], { altKey: true }, cite), e.editor, info)).toBe(false);
+        expect(handleSourceLinkDrop(dropOf([item("AAAA")], { ctrlKey: true }, cite), e.editor, info)).toBe(false);
     });
 
     it("inserts one link at the cursor, written the way the vault writes links", async () => {

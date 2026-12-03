@@ -45,6 +45,7 @@ import { registerSourceNoteLinks } from "ui/evo-source-links";
 import { registerEvoApi } from "services/evo-api";
 import { registerEvoStrip } from "ui/evo-strip/follow";
 import { refreshEvoAutoSync, startEvoAutoSync } from "services/evo-auto-sync";
+import { startEvoSyncHealth } from "services/evo-sync-health";
 import { promptNoteGone } from "ui/modals/note-gone-modal";
 
 import { openAttachment, openItemNote } from "utils/viewer";
@@ -205,6 +206,8 @@ export default class ZotFlow extends Plugin {
                 ),
                 "Failed to register the tree view",
             );
+            // ZotFlow Evo: a quiet sign for libraries that did not sync.
+            startEvoSyncHealth(this);
             // ZotFlow Evo: sync when Zotero changes and after changes made here.
             startEvoAutoSync(this, [
                 ZOTERO_READER_VIEW_TYPE,

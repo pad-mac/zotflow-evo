@@ -82,6 +82,8 @@ export interface ReaderNoteStrip {
         spacing?: number;
         /** The highlight / underline switch in the colour bubble over a selection (hidden unless set). */
         toolToggle?: boolean;
+        /** ZotFlow Evo: text size of the strip and its head, in pixels (13 when not given). */
+        fontSize?: number;
     };
     /**
      * The Obsidian view's header buttons, shown in the strip's head while
@@ -283,6 +285,10 @@ export type ChildAPI = {
     setNoteStrip: (settings: ReaderNoteStrip) => Promise<boolean>;
     /** ZotFlow Evo: back to where the reader was before a jump (false: nowhere to go). */
     evoNavigateBack: () => Promise<boolean>;
+    /** ZotFlow Evo: to a page, a page label else its number (false: no document). */
+    evoGoToPage: (value: string) => Promise<boolean>;
+    /** ZotFlow Evo: opens the page field beside the strip (false: not shown there). */
+    evoEditPage: () => Promise<boolean>;
     /** ZotFlow Evo: the outline (null: not read yet), page labels, pages and the page read, for a book section. */
     evoSectionContext: () => Promise<{
         headings: { title: string; level: number; page: number }[] | null;

@@ -57,6 +57,7 @@ describe("entry guards", () => {
             failCount: 0,
             changedItems: [],
             syncedLibraryIDs: [],
+            errors: [],
         });
         expect(h.server.requests).toHaveLength(0);
     });
@@ -71,6 +72,7 @@ describe("entry guards", () => {
             failCount: 0,
             changedItems: [],
             syncedLibraryIDs: [],
+            errors: [],
         });
         expect(
             h.host.logsAt("warn").some((l) => /No libraries configured/i.test(l.message)),
@@ -189,7 +191,8 @@ describe("progress and notices", () => {
     });
 
     // ZotFlow Evo: automatic syncs.
-    test("a quiet run still reports a failing library", async () => {
+    // ZotFlow Evo: a failure is returned for the sync indicator, with no notice.
+    test("a quiet run returns a failing library without a notice", async () => {
         h = await createSyncHarness();
         h.server.failNext({ status: 500, pathIncludes: "/users/1" });
 
@@ -198,14 +201,13 @@ describe("progress and notices", () => {
         });
 
         expect(result.failCount).toBe(1);
-        expect(
-            h.host.notices.some(
-                (n) => n.type === "error" && /Sync Failed/.test(n.message),
-            ),
-        ).toBe(true);
+        expect(result.errors).toEqual([
+            { libraryID: USER_ID, library: expect.any(String), message: expect.any(String) },
+        ]);
+        expect(h.host.notices).toEqual([]);
     });
 
-    test("a failing library is counted, notified, and does not stop the others", async () => {
+    test("a failing library is counted, reported once, and does not stop the others", async () => {
         h = await createSyncHarness({ groups: [{ id: GROUP_ID }] });
         h.server.library(GROUP_ID, "group").addItem({ key: "GRUPITEM" });
         // Fail the very first request, which belongs to the personal library.
@@ -215,15 +217,10 @@ describe("progress and notices", () => {
 
         expect(result.failCount).toBe(1);
         expect(result.successCount).toBe(1);
-        expect(
-            h.host.notices.some(
-                (n) => n.type === "error" && /Library 1 Sync Failed/.test(n.message),
-            ),
-        ).toBe(true);
-        expect(h.host.notices).toContainEqual({
-            type: "info",
-            message: "Sync finished with 1 errors.",
-        });
+        expect(result.errors.map((e) => e.libraryID)).toEqual([USER_ID]);
+        expect(h.host.notices).toEqual([
+            { type: "warning", message: "Sync failed for 1 of 2 libraries." },
+        ]);
         // The group still synced.
         expect((await db.items.toArray()).map((i) => i.key)).toEqual(["GRUPITEM"]);
     });
@@ -254,11 +251,8 @@ describe("progress and notices", () => {
             h.sync.startSync(controller.signal, () => controller.abort()),
         ).rejects.toThrow(/Aborted/);
 
-        expect(
-            h.host.notices.some(
-                (n) => n.type === "error" && /Critical Sync Failure/.test(n.message),
-            ),
-        ).toBe(true);
+        // An abort is not a failure to announce.
+        expect(h.host.notices.filter((n) => n.type === "error")).toEqual([]);
         expect(
             h.host.logsAt("info").some((l) => l.message === "Sync finished."),
         ).toBe(true);

@@ -193,6 +193,8 @@ export interface ZotFlowSettings {
     readerNoteStripHighlightOpacity: number;
     /** ZotFlow Evo: room between the entries of the note strip, in pixels. */
     readerNoteStripSpacing: number;
+    /** ZotFlow Evo: the note strip's text size in pixels (its head too); 0: the editor's. */
+    readerNoteStripFontSize: number;
     /** ZotFlow Evo: the highlight / underline switch in the reader's colour bubble (hidden by default). */
     readerSelectionToolToggle: boolean;
     /** ZotFlow Evo: the item pane shows the PDF's outline among its annotations. */
@@ -364,6 +366,7 @@ export const DEFAULT_SETTINGS: ZotFlowSettings = {
     readerNoteStripQuotes: false,
     readerNoteStripHighlightOpacity: 1,
     readerNoteStripSpacing: 12,
+    readerNoteStripFontSize: 0,
     readerSelectionToolToggle: false,
     evoItemPaneOutline: false,
     evoBookSectionRemoveAnnotations: true,

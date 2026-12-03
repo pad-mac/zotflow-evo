@@ -613,6 +613,32 @@ export class LibraryTemplateService {
     }
 
     /**
+     * ZotFlow Evo: bibliography entries for items, as plain text in the
+     * active citation style (CSL settings, "Citation style"): what Zotero's
+     * Edit → Copy Bibliography gives. In the style's order.
+     */
+    async renderBibliographyText(
+        items: { libraryID: number; key: string }[],
+    ): Promise<string[]> {
+        const csl: CSLItem[] = [];
+        for (const item of items) csl.push(await this.getCslJson(item, "bibliography"));
+        if (!csl.length) return [];
+        try {
+            return await this.cslRender.renderBibliography(csl, {
+                styleId: this.settings.cslDefaultStyleId,
+                format: "text",
+            });
+        } catch (e) {
+            throw ZotFlowError.wrap(
+                e,
+                ZotFlowErrorCode.TEMPLATE_RENDER_ERROR,
+                "LibraryTemplateService",
+                "Could not render the bibliography",
+            );
+        }
+    }
+
+    /**
      * CSL-JSON for the items behind Pandoc citekeys, as other plugins cite them
      * (`[@citekey]`): an item's `citationKey`, else its Zotero item key — the
      * same rule the citation templates use. Each returned item's `id` is set to

@@ -14,7 +14,7 @@ import {
     isOcrLanguageCode,
     removeOcrLanguage,
 } from "ui/reader/evo-ocr-languages";
-import { notifyReaderChromeChanged } from "ui/reader/chrome";
+import { noteStripFontSize, notifyReaderChromeChanged } from "ui/reader/chrome";
 import { ANNOTATION_COLORS } from "ui/editor/evo-drop";
 import { DEFAULT_DROP_LINK_TEMPLATE } from "settings/types";
 import {
@@ -28,6 +28,7 @@ import { services } from "services/services";
 
 import type {
     Setting,
+    SliderComponent,
     SettingDefinitionItem,
     SettingGroupItem,
 } from "obsidian";
@@ -344,6 +345,11 @@ export class EvoSection {
                             ),
                     },
                     {
+                        name: "Text size",
+                        desc: "Of the strip and its title, in pixels. Reset: the editor's text size (Appearance → Font size), which it then follows.",
+                        render: (setting) => this.stripFontSize(setting),
+                    },
+                    {
                         name: "Space between entries",
                         desc: "In pixels (12 as before). In the list, and between entries beside the page.",
                         render: (setting) =>
@@ -557,6 +563,38 @@ export class EvoSection {
                     await this.plugin.saveSettings();
                 });
         });
+    }
+
+    /** The strip's text size: a slider, and a reset to the editor's (0). */
+    private stripFontSize(setting: Setting) {
+        let slider: SliderComponent | undefined;
+        let resetting = false;
+        const apply = async (value: number) => {
+            this.plugin.settings.readerNoteStripFontSize = value;
+            notifyReaderChromeChanged();
+            await this.plugin.saveSettings();
+        };
+        setting.addSlider((s) => {
+            slider = s;
+            s.setLimits(10, 24, 1)
+                .setValue(noteStripFontSize())
+                .setDynamicTooltip()
+                .onChange((value) => {
+                    // The reset moving the slider is not a size of its own.
+                    if (!resetting) void apply(value);
+                });
+        });
+        setting.addExtraButton((button) =>
+            button
+                .setIcon("rotate-ccw")
+                .setTooltip("The editor's text size")
+                .onClick(async () => {
+                    await apply(0);
+                    resetting = true;
+                    slider?.setValue(noteStripFontSize());
+                    resetting = false;
+                }),
+        );
     }
 
     /** A toggle whose change every open reader follows at once. */

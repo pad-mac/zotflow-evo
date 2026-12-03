@@ -922,6 +922,19 @@ export class IframeReaderBridge {
         });
     }
 
+    /** ZotFlow Evo: to a page (a page label, else its number). */
+    evoGoToPage(value: string) {
+        return this.runAfterReaderReady(async () => {
+            await this.child!.evoGoToPage(value);
+        });
+    }
+
+    /** ZotFlow Evo: the page field beside the strip; false when the strip does not show the page. */
+    async evoEditPage(): Promise<boolean> {
+        if (this._state !== "reader-ready" || !this.child) return false;
+        return this.child.evoEditPage();
+    }
+
     /** ZotFlow Evo: the outline and the page being read, for a book section. */
     async evoSectionContext() {
         if (this._state !== "reader-ready" || !this.child) return null;

@@ -38,6 +38,7 @@ import type { LibraryService } from "./library";
 import type { ZotFlowSettings, LibrarySyncMode } from "settings/types";
 import type { IParentProxy } from "bridge/types";
 import type { ItemIdentifier } from "worker/tasks/impl/batch-extract-images-task";
+import type { SyncLibraryError } from "types/tasks";
 import type { AnyZoteroItem, ZoteroCollection } from "types/zotero";
 import type { AnyIDBZoteroItem, IDBZoteroCollection, ItemDataJSON } from "types/db-schema";
 import type { FollowUp, WriteObject, WriteResult } from "db/sync/decide";
@@ -210,8 +211,10 @@ export class SyncService {
         failCount: number;
         changedItems: ItemIdentifier[];
         syncedLibraryIDs: number[];
+        /** ZotFlow Evo: each library that failed, with why (shown by the sync indicator). */
+        errors: SyncLibraryError[];
     }> {
-        const nothing = { successCount: 0, failCount: 0, changedItems: [], syncedLibraryIDs: [] };
+        const nothing = { successCount: 0, failCount: 0, changedItems: [], syncedLibraryIDs: [], errors: [] };
         if (signal?.aborted) return nothing;
 
         if (!navigator.onLine) {
@@ -265,6 +268,7 @@ export class SyncService {
         let successCount = 0;
         let failCount = 0;
         const changedItems: ItemIdentifier[] = [];
+        const errors: SyncLibraryError[] = [];
 
         this.parentHost.log("debug", "Starting sync", "SyncService");
 
@@ -294,7 +298,9 @@ export class SyncService {
                     failCount++;
                     const msg = errorMessage(error);
                     this.parentHost.log("error", msg, "SyncService", error);
-                    this.parentHost.notify("error", `Library ${libKey} Sync Failed: ${msg}`);
+                    // ZotFlow Evo: no notice per library (offline, every library
+                    // failed at once); the main thread shows a quiet indicator.
+                    errors.push({ libraryID: libKey, library: lib.name, message: msg });
                 }
             }
 
@@ -302,14 +308,17 @@ export class SyncService {
 
             if (failCount === 0) {
                 if (!options.quiet) this.parentHost.notify("success", "Sync completed successfully!");
-            } else {
-                this.parentHost.notify("info", `Sync finished with ${failCount} errors.`);
+            } else if (!options.quiet) {
+                this.parentHost.notify(
+                    "warning",
+                    failCount === activeLibraries.length ? "Sync failed." : `Sync failed for ${failCount} of ${activeLibraries.length} libraries.`,
+                );
             }
 
-            return { successCount, failCount, changedItems, syncedLibraryIDs: activeLibraries };
+            return { successCount, failCount, changedItems, syncedLibraryIDs: activeLibraries, errors };
         } catch (error) {
             this.parentHost.log("error", errorMessage(error), "SyncService", error);
-            this.parentHost.notify("error", `Critical Sync Failure: ${errorMessage(error)}`);
+            if (!options.quiet && !signal?.aborted) this.parentHost.notify("error", "Sync failed.");
             throw error;
         } finally {
             this.reportDownload = undefined;

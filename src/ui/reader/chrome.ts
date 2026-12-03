@@ -6,7 +6,7 @@
  * The fork's reader-view logic lives here so the upstream view files only
  * gain a few calls into this module. See FORK.md.
  */
-import { Menu, Platform, setIcon } from "obsidian";
+import { ItemView, Menu, Platform, setIcon } from "obsidian";
 
 import { workerBridge } from "bridge";
 import { EventBus } from "services/event-bus";
@@ -16,7 +16,7 @@ import { openPersonNote } from "ui/evo-person";
 import { fireAndForgetIn } from "utils/fire-and-forget";
 import { isNeutralPdfFilter, sanitizePdfFilter } from "utils/evo-pdf-filter";
 
-import type { ItemView, Plugin } from "obsidian";
+import type { Plugin } from "obsidian";
 import type {
     ColorScheme,
     CreateReaderOptions,
@@ -232,8 +232,23 @@ function noteStripSettings(): ReaderNoteStrip {
             highlightOpacity: settings.readerNoteStripHighlightOpacity,
             spacing: settings.readerNoteStripSpacing,
             toolToggle: settings.readerSelectionToolToggle,
+            fontSize: noteStripFontSize(),
         },
     };
+}
+
+/** The editor's text size in pixels (Appearance → Font size), or 16. */
+function editorFontSize(): number {
+    const value = Number.parseFloat(
+        getComputedStyle(document.body).getPropertyValue("--font-text-size"),
+    );
+    return Number.isFinite(value) && value > 0 ? value : 16;
+}
+
+/** The note strip's text size: the setting, or the editor's (0). */
+export function noteStripFontSize(): number {
+    const set = services.settings.readerNoteStripFontSize;
+    return set > 0 ? set : editorFontSize();
 }
 
 /**
@@ -332,6 +347,16 @@ export function connectNoteStrip(
 
 /** Commands for the toggles, so they can be bound to hotkeys. */
 export function registerReaderChromeCommands(plugin: Plugin) {
+    // The strip follows the editor's text size while it has none of its own.
+    let lastFontSize = noteStripFontSize();
+    plugin.registerEvent(
+        plugin.app.workspace.on("css-change", () => {
+            const size = noteStripFontSize();
+            if (size === lastFontSize) return;
+            lastFontSize = size;
+            chromeChanged.emit();
+        }),
+    );
     plugin.addCommand({
         id: "toggle-reader-note-strip",
         name: "Toggle reader note strip",
@@ -352,7 +377,22 @@ export function registerReaderChromeCommands(plugin: Plugin) {
         name: "Toggle reader toolbar",
         callback: toggleReaderToolbar,
     });
+    // ZotFlow Evo: the page number of the reader in front, as a field.
+    plugin.addCommand({
+        id: "evo-reader-go-to-page",
+        name: "Go to page in the reader",
+        checkCallback: (checking) => {
+            const view = plugin.app.workspace.getActiveViewOfType(ItemView);
+            const controls = view ? openControls.get(view) : undefined;
+            if (!controls?.canEditPage()) return false;
+            if (!checking) controls.editPage();
+            return true;
+        },
+    });
 }
+
+/** Each open reader view's controls (for "Go to page"). */
+const openControls = new WeakMap<ItemView, ReaderChromeControls>();
 
 /** Set a header button's icon, with a fallback for an Obsidian that lacks it. */
 function setActionIcon(el: HTMLElement, icon: string, fallback: string) {
@@ -420,7 +460,16 @@ class ReaderChromeControls {
             this.toolbarAction,
         ])
             el.dataset.zfEvoChrome = "1";
-        this.pageInfoEl = createDiv({ cls: "zotflow-evo-header-page" });
+        this.pageInfoEl = createDiv({
+            cls: "zotflow-evo-header-page",
+            attr: { role: "button", "aria-label": "Go to page" },
+        });
+        // Clicked: a field to jump to a page.
+        this.pageInfoEl.addEventListener("click", (e) => {
+            e.preventDefault();
+            this.editPage();
+        });
+        openControls.set(view, this);
         const actions = view.containerEl.querySelector(".view-actions");
         if (actions) actions.before(this.pageInfoEl);
         else
@@ -506,18 +555,12 @@ class ReaderChromeControls {
     private listenForActions(bridge: IframeReaderBridge) {
         if (this.withActionListener.has(bridge)) return;
         this.withActionListener.add(bridge);
-        this.pageInfoEl.empty();
+        this.page = null;
+        this.showPage();
         bridge.onEventType("pageInfo", (event) => {
             if (bridge !== this.getBridge()) return;
-            this.pageInfoEl.empty();
-            this.pageInfoEl.createSpan({
-                cls: "zotflow-evo-header-page-label",
-                text: event.label,
-            });
-            this.pageInfoEl.createSpan({
-                cls: "zotflow-evo-header-page-number",
-                text: `${event.index + 1} / ${event.count}`,
-            });
+            this.page = { label: event.label, index: event.index, count: event.count };
+            this.showPage();
             this.canGoBack = !!event.back;
             this.placeBack();
         });
@@ -597,6 +640,93 @@ class ReaderChromeControls {
      * with the page's; shown while the reader can go back and the header
      * (with the page) is.
      */
+    /** The page being read, as the reader last told it. */
+    private page: { label: string; index: number; count: number } | null = null;
+    private editingPage = false;
+
+    private showPage() {
+        if (this.editingPage) return;
+        this.pageInfoEl.empty();
+        if (!this.page) return;
+        this.pageInfoEl.createSpan({
+            cls: "zotflow-evo-header-page-label",
+            text: this.page.label,
+        });
+        this.pageInfoEl.createSpan({
+            cls: "zotflow-evo-header-page-number",
+            text: `${this.page.index + 1} / ${this.page.count}`,
+        });
+    }
+
+    /** Whether "Go to page" can open here: a reader with pages. */
+    canEditPage(): boolean {
+        return !!this.getBridge() && !!this.page;
+    }
+
+    /**
+     * A field for the page to go to: on the page number beside the strip
+     * when it is shown (the reader's own), else on the header's. Typed as
+     * in Zotero's page field: a page label, else the page's number.
+     */
+    editPage() {
+        const bridge = this.getBridge();
+        if (!bridge || !this.page || this.editingPage) return;
+        ff(
+            (async () => {
+                if (await bridge.evoEditPage()) return;
+                if (!this.pageInfoEl.isShown()) return;
+                this.editHeaderPage(bridge);
+            })(),
+            "Failed to open the page field",
+        );
+    }
+
+    private editHeaderPage(bridge: IframeReaderBridge) {
+        const page = this.page;
+        if (!page) return;
+        this.editingPage = true;
+        this.pageInfoEl.empty();
+        this.pageInfoEl.addClass("is-editing");
+        const current = page.label || String(page.index + 1);
+        const input = this.pageInfoEl.createEl("input", {
+            cls: "zotflow-evo-page-input",
+            type: "text",
+            value: current,
+            attr: {
+                "aria-label": "Go to page",
+                inputmode: "numeric",
+                spellcheck: "false",
+                size: String(Math.max(3, current.length + 1)),
+            },
+        });
+        let ended = false;
+        const end = () => {
+            if (ended) return;
+            ended = true;
+            this.editingPage = false;
+            this.pageInfoEl.removeClass("is-editing");
+            this.showPage();
+        };
+        input.addEventListener("keydown", (e) => {
+            e.stopPropagation();
+            if (e.key === "Enter") {
+                e.preventDefault();
+                const value = input.value.trim();
+                end();
+                if (value) ff(bridge.evoGoToPage(value), "Failed to go to the page");
+            } else if (e.key === "Escape") {
+                e.preventDefault();
+                end();
+            }
+        });
+        input.addEventListener("input", () => {
+            input.size = Math.max(3, input.value.length + 1);
+        });
+        input.addEventListener("blur", end);
+        input.focus();
+        input.select();
+    }
+
     private placeBack() {
         const container = this.view.containerEl;
         const page = this.pageInfoEl.getBoundingClientRect();

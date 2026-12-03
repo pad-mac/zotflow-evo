@@ -43,7 +43,7 @@ export class SyncTask extends BaseTask {
 
         this.reportProgress(0, 1, "Starting sync...");
 
-        const { successCount, failCount, changedItems, syncedLibraryIDs } =
+        const { successCount, failCount, changedItems, syncedLibraryIDs, errors } =
             await this.syncService.startSync(
                 signal,
                 (completed, total, message) => {
@@ -56,6 +56,7 @@ export class SyncTask extends BaseTask {
         this.result = {
             successCount,
             failCount,
+            errors,
             details: {
                 libraries: successCount + failCount,
                 synced: successCount,

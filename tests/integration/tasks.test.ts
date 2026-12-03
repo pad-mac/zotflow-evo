@@ -423,6 +423,7 @@ describe("sync task deduplication", () => {
                 failCount: 0,
                 changedItems: [],
                 syncedLibraryIDs: [],
+                errors: [],
             };
         });
 
@@ -443,6 +444,7 @@ describe("sync task deduplication", () => {
                 failCount: 0,
                 changedItems: [],
                 syncedLibraryIDs: [],
+                errors: [],
             };
         });
 
@@ -460,6 +462,7 @@ describe("sync task deduplication", () => {
                 failCount: 0,
                 changedItems: [],
                 syncedLibraryIDs: [],
+                errors: [],
             }),
         );
 
@@ -1202,6 +1205,7 @@ describe("deduplication only covers requests that are not simultaneous", () => {
                 failCount: 0,
                 changedItems: [],
                 syncedLibraryIDs: [],
+                errors: [],
             };
         });
 

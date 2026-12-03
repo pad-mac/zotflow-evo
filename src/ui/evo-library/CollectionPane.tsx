@@ -14,6 +14,7 @@ import React, { useEffect, useRef, useState } from "react";
 
 import { draggedItemsLibrary, readDraggedItems } from "ui/evo-library/actions";
 import { dragHasFiles } from "ui/evo-library/file-drop";
+import { subscribeSyncHealth } from "services/evo-sync-health";
 import { Icon } from "ui/evo-library/parts";
 import {
     PINNED_SIBLINGS,
@@ -27,6 +28,7 @@ import {
 } from "utils/evo-library-model";
 
 import type { DraggedItems } from "ui/evo-library/actions";
+import type { SyncHealth } from "services/evo-sync-health";
 import type {
     EvoCollectionNode,
     EvoLibraryNode,
@@ -193,6 +195,9 @@ export function CollectionPane({
         () => new Set(),
     );
     const [mark, setMark] = useState<DropMark>(null);
+    // ZotFlow Evo: a red dot on a library the last sync could not finish.
+    const [syncHealth, setSyncHealth] = useState<SyncHealth>(() => new Map());
+    useEffect(() => subscribeSyncHealth(setSyncHealth), []);
     const rootRef = useRef<HTMLDivElement>(null);
 
     // Any drag ending clears the mark (a drag of items ends in the table).
@@ -741,6 +746,12 @@ export function CollectionPane({
                             <span className="zotflow-evo-coll-name">
                                 {lib.name}
                             </span>
+                            {syncHealth.has(lib.libraryID) && (
+                                <span
+                                    className="zotflow-evo-sync-dot"
+                                    aria-label={`Sync failed: ${syncHealth.get(lib.libraryID)?.message ?? ""}`}
+                                />
+                            )}
                         </div>
                         {!closed &&
                             creating?.libraryID === lib.libraryID &&

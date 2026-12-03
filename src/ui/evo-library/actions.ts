@@ -13,7 +13,7 @@ import { ZOTFLOW_SOURCE_LINKS_MIME } from "ui/editor/evo-link-drop";
 import { openItemPrimaryAttachment } from "ui/tree-view/evo-browser";
 import { noteSearchTarget } from "ui/evo-library/attach-file";
 import { selectionLabel } from "ui/evo-library/selection";
-import { bookSearchUrl, plainTitle } from "utils/evo-library-model";
+import { bookSearchUrl, plainTitle, readableLinkLabel } from "utils/evo-library-model";
 import { openAttachment } from "utils/viewer";
 import { zoteroLibraryPrefix, zoteroSelectItemUri } from "utils/zotero-uri";
 
@@ -402,6 +402,10 @@ export function setItemsDrag(
         key: string;
         itemType: string;
         title: string;
+        // ZotFlow Evo: for the readable link of a Ctrl/Cmd drop.
+        creator?: string;
+        year?: string;
+        shortTitle?: string;
     }[],
     fromCollection: string | null = null,
 ): number {
@@ -421,7 +425,11 @@ export function setItemsDrag(
     if (linked.length) {
         const payload: SourceLinksPayload = {
             type: "zotflow-source-links",
-            items: linked.map((i) => ({ libraryID: i.libraryID, key: i.key })),
+            items: linked.map((i) => ({
+                libraryID: i.libraryID,
+                key: i.key,
+                label: readableLinkLabel(i),
+            })),
         };
         dataTransfer.setData(
             ZOTFLOW_SOURCE_LINKS_MIME,

@@ -173,6 +173,37 @@ export function creatorSummary(creators: readonly CreatorFacts[]): string {
     return `${lastName(main[0]!)} et al.`;
 }
 
+/**
+ * ZotFlow Evo: a work's short title — Zotero's own if set, else the title
+ * up to its subtitle (a colon, or a sentence's end followed by more).
+ */
+export function shortTitleOf(title: string, shortTitle?: string): string {
+    const own = plainTitle(shortTitle ?? "").trim();
+    if (own) return own;
+    const plain = plainTitle(title).trim();
+    const cut = /^(.+?)(?:\s*:\s+|\s+[-–—]\s+|(?<=[.?!])\s+(?=\p{Lu}))/u.exec(plain);
+    return (cut?.[1] ?? plain).replace(/[.:,;]+$/, "").trim();
+}
+
+/**
+ * ZotFlow Evo: "Kittler - 1980 - Autorschaft und Liebe", the text of a
+ * readable link to a work (Ctrl/Cmd+drag from the library). Missing parts
+ * are left out.
+ */
+export function readableLinkLabel(row: {
+    creator?: string;
+    year?: string;
+    title: string;
+    shortTitle?: string;
+}): string {
+    return [row.creator?.trim(), row.year?.trim(), shortTitleOf(row.title, row.shortTitle)]
+        .filter((part): part is string => !!part)
+        .join(" - ")
+        // A link's text cannot hold these.
+        .replace(/[[\]|]/g, "")
+        .replace(/\s{2,}/g, " ");
+}
+
 /** The year in a date ("2005-03-01", "March 2005"), or "". */
 export function yearOf(date: string | undefined): string {
     return extractYear(date);

@@ -30,6 +30,15 @@ export interface ITaskResult {
     failCount: number;
     // Structured details for display in the Activity Center (e.g. { items: 50, updated: 3 })
     details?: Record<string, string | number>;
+    /** ZotFlow Evo: a sync's libraries that failed. */
+    errors?: SyncLibraryError[];
+}
+
+/** ZotFlow Evo: one library a sync could not finish. */
+export interface SyncLibraryError {
+    libraryID: number;
+    library: string;
+    message: string;
 }
 
 /** Full task descriptor shown in the Activity Center. */

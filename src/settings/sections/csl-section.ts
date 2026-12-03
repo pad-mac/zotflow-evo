@@ -32,8 +32,8 @@ export class CslSection {
                 heading: "Rendering",
                 items: [
                     {
-                        name: "Default Style",
-                        desc: "Style used when a caller does not specify one. Only styles whose dependencies can be satisfied are listed — add more in the Activity Center's CSL tab.",
+                        name: "Citation style",
+                        desc: "The active citation style: bibliographies (an item dragged from the library with Alt) and templates that name no style use it. Only styles whose dependencies can be satisfied are listed — add more in the Activity Center's CSL tab.",
                         render: (setting) => {
                             let disposed = false;
                             setting.addDropdown((dropdown) => {
