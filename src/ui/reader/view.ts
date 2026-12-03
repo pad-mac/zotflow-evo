@@ -974,30 +974,66 @@ export class ZoteroReaderView extends ItemView {
                     return; // Sync was for a different library
                 }
 
+                // ZotFlow Evo: this library's sync failed (offline): nothing
+                // came in, so nothing to read again.
+                if (
+                    task.result?.errors?.some(
+                        (e) => e.libraryID === this.attachmentItem.libraryID,
+                    )
+                )
+                    return;
+
                 services.logService.info(
                     `Sync completed — refreshing reader annotations (task ${task.id})`,
                     "ZoteroReaderView",
                 );
-
-                // Refresh the attachment item from IDB to pick up
-                // any metadata changes from sync (e.g. MD5, filename).
-                ff(
-                    this.refreshAttachmentItem().then(() => {
-                        // Refresh annotations from IDB without reconnecting
-                        ff(
-                            this.refreshAnnotationsFromDB(),
-                            "Failed to refresh reader annotations after sync",
-                        );
-
-                        // Re-extract external annotations in case the file changed
-                        ff(
-                            this.extractExternalAnnotation(),
-                            "Failed to re-extract external annotations",
-                        );
-                    }),
-                    "Failed to refresh the attachment after sync",
-                );
+                this.refreshAfterSync();
             },
+        );
+    }
+
+    /**
+     * ZotFlow Evo: the attachment, its annotations and the file's own
+     * annotations read again after a sync — one run at a time; syncs ending
+     * meanwhile get one more run after it (they used to pile up).
+     */
+    private syncRefreshRunning = false;
+    private syncRefreshAgain = false;
+    private refreshAfterSync() {
+        if (this.syncRefreshRunning) {
+            this.syncRefreshAgain = true;
+            return;
+        }
+        this.syncRefreshRunning = true;
+        const run = async () => {
+            // Any metadata changes from sync (e.g. MD5, filename).
+            await this.refreshAttachmentItem();
+            await Promise.all([
+                this.refreshAnnotationsFromDB().catch((e: unknown) =>
+                    services.logService.error(
+                        "Failed to refresh reader annotations after sync",
+                        "ZoteroReaderView",
+                        e,
+                    ),
+                ),
+                // The file may have changed.
+                this.extractExternalAnnotation().catch((e: unknown) =>
+                    services.logService.error(
+                        "Failed to re-extract external annotations",
+                        "ZoteroReaderView",
+                        e,
+                    ),
+                ),
+            ]);
+        };
+        ff(
+            run().finally(() => {
+                this.syncRefreshRunning = false;
+                if (!this.syncRefreshAgain) return;
+                this.syncRefreshAgain = false;
+                this.refreshAfterSync();
+            }),
+            "Failed to refresh the attachment after sync",
         );
     }
 

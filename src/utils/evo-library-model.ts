@@ -181,8 +181,10 @@ export function shortTitleOf(title: string, shortTitle?: string): string {
     const own = plainTitle(shortTitle ?? "").trim();
     if (own) return own;
     const plain = plainTitle(title).trim();
-    const cut = /^(.+?)(?:\s*:\s+|\s+[-–—]\s+|(?<=[.?!])\s+(?=\p{Lu}))/u.exec(plain);
-    return (cut?.[1] ?? plain).replace(/[.:,;]+$/, "").trim();
+    // No lookbehind (older iOS): a sentence's end mark is caught and put back.
+    const cut = /^(.+?)(?:\s*:\s+|\s+[-–—]\s+|([.?!])\s+(?=\p{Lu}))/u.exec(plain);
+    const head = cut ? `${cut[1] ?? ""}${cut[2] ?? ""}` : plain;
+    return head.replace(/[.:,;]+$/, "").trim();
 }
 
 /**

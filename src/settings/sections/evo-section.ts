@@ -578,7 +578,6 @@ export class EvoSection {
             slider = s;
             s.setLimits(10, 24, 1)
                 .setValue(noteStripFontSize())
-                .setDynamicTooltip()
                 .onChange((value) => {
                     // The reset moving the slider is not a size of its own.
                     if (!resetting) void apply(value);

@@ -37,6 +37,8 @@ describe("entry guards", () => {
         try {
             await expect(h.sync.startSync()).rejects.toThrow(/offline/i);
             expect(h.server.requests).toHaveLength(0);
+            // ZotFlow Evo: offline, no notice (the sync sign shows it).
+            expect(h.host.notices).toEqual([]);
         } finally {
             Object.defineProperty(navigator, "onLine", {
                 value: original,

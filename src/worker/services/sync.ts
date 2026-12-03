@@ -318,7 +318,7 @@ export class SyncService {
             return { successCount, failCount, changedItems, syncedLibraryIDs: activeLibraries, errors };
         } catch (error) {
             this.parentHost.log("error", errorMessage(error), "SyncService", error);
-            if (!options.quiet && !signal?.aborted) this.parentHost.notify("error", "Sync failed.");
+            if (!options.quiet && !signal?.aborted) this.parentHost.notify("warning", "Sync failed.");
             throw error;
         } finally {
             this.reportDownload = undefined;
