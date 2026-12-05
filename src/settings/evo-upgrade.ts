@@ -56,4 +56,8 @@ export function upgradeEvoSettings(settings: ZotFlowSettings): void {
     }
     // Until beta.9 one page filter for all PDFs; now one per PDF.
     delete (settings as unknown as Record<string, unknown>).readerPdfFilter;
+    // Until beta.32 text before and after a dropped highlight or comment, per
+    // colour; the list callouts' syntax took its place.
+    delete (settings as unknown as Record<string, unknown>).evoHighlightDrop;
+    delete (settings as unknown as Record<string, unknown>).evoCommentDrop;
 }

@@ -56,7 +56,6 @@ export class ZotFlowSettingTab extends PluginSettingTab {
         const itemDisplay = general.filter(
             (g) => (g as { heading?: string }).heading === "Item Display",
         );
-        const dropTables = this.dropTables(evo);
         return [
             {
                 type: "page",
@@ -82,7 +81,6 @@ export class ZotFlowSettingTab extends PluginSettingTab {
                         "Annotation tags in source notes",
                         "Dragging into notes",
                     ),
-                    ...dropTables,
                 ],
             },
             {
@@ -135,15 +133,6 @@ export class ZotFlowSettingTab extends PluginSettingTab {
                 items: this.cacheSection.getDefinitions(),
             },
         ];
-    }
-
-    /** The two tables of text around dropped highlights and comments. */
-    private dropTables(
-        evo: Map<string, SettingDefinitionItem<SettingKey>>,
-    ): SettingDefinitionItem<SettingKey>[] {
-        return [...evo.entries()]
-            .filter(([heading]) => heading.includes("dropped into a note"))
-            .map(([, group]) => group);
     }
 
     getControlValue(key: string): unknown {

@@ -7,7 +7,6 @@
  */
 import { FuzzySuggestModal, getIconIds, setIcon } from "obsidian";
 
-import { standaloneListCallouts } from "ui/editor/list-callouts";
 import {
     CALLOUT_COLORS,
     defaultListCallouts,
@@ -146,19 +145,8 @@ export class ListCalloutsSection {
         };
     }
 
-    private enabledDesc(): DocumentFragment {
-        return createFragment((f) => {
-            f.appendText(
-                "Highlights and comments in lists are drawn in their colour, led by their icon, in the editor and in reading view. Ported from List Callouts, Improved by danyim (after mgmeyers' List Callouts). Changes to a syntax reach source notes when they are next updated.",
-            );
-            if (standaloneListCallouts()) {
-                f.createEl("br");
-                f.createSpan({
-                    cls: "mod-warning",
-                    text: "The List Callouts Improved plugin is enabled, so it draws the callouts and these are paused. Disable it to use these.",
-                });
-            }
-        });
+    private enabledDesc(): string {
+        return "Highlights and comments in lists are drawn in their colour, led by their icon, in the editor and in reading view. Ported from List Callouts, Improved by danyim (after mgmeyers' List Callouts); works alongside that plugin, so keep a syntax in one of the two. Changes to a syntax reach source notes when they are next updated.";
     }
 
     private table(kind: CalloutKind, heading: string, desc: string): SettingDefinitionItem<SettingKey> {

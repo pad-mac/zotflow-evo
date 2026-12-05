@@ -32,7 +32,7 @@ import type {
     SettingDefinitionItem,
     SettingGroupItem,
 } from "obsidian";
-import type { EvoDropAffixes, SettingKey } from "settings/types";
+import type { SettingKey } from "settings/types";
 
 /** The note strip switches, which the reader's header buttons change as well. */
 type StripToggleKey =
@@ -43,7 +43,6 @@ type StripToggleKey =
     | "readerSelectionToolToggle";
 
 /** The two per-colour tables of text around a drop. */
-type DropTableKey = "evoHighlightDrop" | "evoCommentDrop";
 
 /** Narrowest and widest note strip the reader accepts, in pixels. */
 const STRIP_WIDTH_MIN = 160;
@@ -162,16 +161,6 @@ export class EvoSection {
                     },
                 ],
             },
-            this.dropTable(
-                "Highlights dropped into a note, by colour",
-                "Text put before and after a highlight (or selected text) dragged from the page. The highlighted text comes in quotation marks, the reference after it. To place the reference yourself write {{cite}} in either field; {{page}}, {{link}}, {{text}}, {{comment}} and {{color}} are filled in too.",
-                "evoHighlightDrop",
-            ),
-            this.dropTable(
-                "Comments dropped into a note, by colour",
-                "The same for a comment dragged from the note strip.",
-                "evoCommentDrop",
-            ),
             {
                 type: "group",
                 heading: "Library browser",
@@ -609,28 +598,6 @@ export class EvoSection {
         });
     }
 
-    /** A group with one row per annotation colour: text before and after a drop. */
-    private dropTable(
-        heading: string,
-        desc: string,
-        key: DropTableKey,
-    ): SettingDefinitionItem<SettingKey> {
-        return {
-            type: "group",
-            heading,
-            items: [
-                { name: "Text before and after", desc },
-                ...ANNOTATION_COLORS.map(
-                    ({ name, hex }): SettingGroupItem<SettingKey> => ({
-                        name,
-                        render: (setting) => this.colorRow(setting, key, hex),
-                    }),
-                ),
-            ],
-        };
-    }
-
-    /** One colour of a drop table: a swatch, "before" and "after". */
     /** One colour's tag name in source notes. */
     private tagRow(setting: Setting, hex: string, name: string) {
         const swatch = createSpan({ cls: "zotflow-evo-swatch" });
@@ -649,39 +616,6 @@ export class EvoSection {
                     await this.plugin.saveSettings();
                 });
             text.inputEl.setAttribute("aria-label", `Tag for ${name}`);
-        });
-    }
-
-    private colorRow(setting: Setting, key: DropTableKey, hex: string) {
-        const swatch = createSpan({ cls: "zotflow-evo-swatch" });
-        swatch.setCssProps({ "--zotflow-evo-swatch": hex });
-        setting.nameEl.prepend(swatch);
-
-        const read = (): EvoDropAffixes =>
-            this.plugin.settings[key]?.[hex] ?? {
-                before: "",
-                after: "",
-            };
-        const write = async (patch: Partial<EvoDropAffixes>) => {
-            const next: EvoDropAffixes = { ...read(), ...patch };
-            const table = { ...this.plugin.settings[key] };
-            if (next.before || next.after) table[hex] = next;
-            else delete table[hex];
-            this.plugin.settings[key] = table;
-            await this.plugin.saveSettings();
-        };
-
-        setting.addText((text) => {
-            text.setPlaceholder("Before")
-                .setValue(read().before)
-                .onChange((value) => write({ before: value }));
-            text.inputEl.setAttribute("aria-label", "Text before");
-        });
-        setting.addText((text) => {
-            text.setPlaceholder("After")
-                .setValue(read().after)
-                .onChange((value) => write({ after: value }));
-            text.inputEl.setAttribute("aria-label", "Text after");
         });
     }
 

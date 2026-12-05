@@ -17,7 +17,6 @@ import {
     HIGHLIGHT_ICON,
     normalizeListCallouts,
     rgbToHex,
-    withoutListMarker,
 } from "utils/evo-list-callouts";
 
 describe("the defaults", () => {
@@ -135,12 +134,6 @@ describe("colours", () => {
 });
 
 describe("dropped annotations as list items", () => {
-    it("a list marker the text starts with goes (the drop makes the item)", () => {
-        expect(withoutListMarker("- > quote")).toBe("> quote");
-        expect(withoutListMarker("  1. [x] done")).toBe("done");
-        expect(withoutListMarker("-not a marker")).toBe("-not a marker");
-    });
-
     it("in a list item: where it was dropped, the others as items below at its indent", () => {
         expect(asListItems("\t- text", 7, ["a", "b"])).toEqual({ ch: 7, text: "a\n\t- b", end: 6 });
     });

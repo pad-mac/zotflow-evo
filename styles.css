@@ -4033,6 +4033,38 @@ body:not(.is-mobile)
     pointer-events: none;
 }
 
+/* With indenting off (every row one under the other), the rows inside an
+   open collection carry the line in the arrow's column, under that
+   collection's arrow (row padding plus half the arrow's width). Each row
+   draws its piece; a stretch of them is one line, round at both ends. A row
+   with an arrow of its own breaks it. */
+.zotflow-evo-coll.has-flat-guide {
+    position: relative;
+}
+
+.zotflow-evo-coll.has-flat-guide::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    inset-inline-start: calc(4px + 8px - 1px);
+    width: 2px;
+    background-color: var(--nav-indentation-guide-color, var(--background-modifier-border));
+    pointer-events: none;
+}
+
+.zotflow-evo-coll.is-guide-start::before {
+    top: 2px;
+    border-start-start-radius: 999px;
+    border-start-end-radius: 999px;
+}
+
+.zotflow-evo-coll.is-guide-end::before {
+    bottom: 2px;
+    border-end-start-radius: 999px;
+    border-end-end-radius: 999px;
+}
+
 /* A library the last sync could not finish (services/evo-sync-health.ts). */
 .zotflow-evo-sync-dot {
     flex: none;

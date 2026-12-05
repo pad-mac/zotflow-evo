@@ -2,31 +2,30 @@
  * ZotFlow Evo (fork): what a comment or a highlight dragged out of the
  * reader becomes when it is dropped into a note.
  *
- *   before + body + " " + reference + after
+ *   syntax + " " + body + " " + reference
  *
+ * - `syntax` is the list callout syntax of its kind and colour (settings,
+ *   List Callouts; empty: none).
  * - `body` is the highlighted text in quotation marks (a highlight or
  *   selected text dragged from the page) or the comment (dragged from the
  *   note strip).
  * - `reference` is one template for both (settings): by default author,
  *   year, short title and page in brackets, linked to the place in the
  *   document (a PDF or a snapshot; a snapshot has no page).
- * - `before` and `after` are set per annotation colour, in one table for
- *   highlights and one for comments.
  *
- * Beta.32: each starts with the list callout syntax of its kind and colour
- * (settings, List Callouts) and is a list item: dropped inside one (a task
- * too) it goes where it was dropped, anywhere else on a line of its own
- * behind a bullet.
+ * Each is a list item: dropped inside one (a task too) it goes where it was
+ * dropped, anywhere else on a line of its own behind a bullet. (Beta.33:
+ * the per-colour text before and after a drop is gone; the syntax took its
+ * place.)
  *
  * A drop with a modifier key held is left to the citation formats of
  * `citation-helper.ts`. See FORK.md.
  */
 import { services } from "services/services";
 import { takeDropPosition } from "ui/editor/drop-position";
-import { asListItems, calloutSyntax, withoutListMarker } from "utils/evo-list-callouts";
+import { asListItems, calloutSyntax } from "utils/evo-list-callouts";
 
 import type { Editor } from "obsidian";
-import type { EvoDropAffixes } from "settings/types";
 import type { AnnotationJSON } from "types/zotero-reader";
 import type { ZotFlowCitationPayload } from "ui/editor/citation-helper";
 
@@ -45,30 +44,6 @@ export const ANNOTATION_COLORS: readonly { name: string; hex: string }[] = [
 /** Opening and closing mark around dropped highlight text. */
 const QUOTE_OPEN = "“";
 const QUOTE_CLOSE = "”";
-
-const EMPTY_AFFIXES: EvoDropAffixes = { before: "", after: "" };
-
-/** What an affix can refer to. */
-const AFFIX_FIELDS = ["cite", "page", "link", "text", "comment", "color"] as const;
-type AffixField = (typeof AFFIX_FIELDS)[number];
-const AFFIX_PATTERN = new RegExp(
-    `\\{\\{\\s*(${AFFIX_FIELDS.join("|")})\\s*\\}\\}`,
-    "g",
-);
-/** An affix that places the reference (or the bare link) itself. */
-const PLACES_REFERENCE = /\{\{\s*(?:cite|link)\s*\}\}/;
-
-/** The text the settings put around a drop of this colour. */
-export function affixesForColor(
-    table: Record<string, EvoDropAffixes> | undefined,
-    color: string | undefined,
-): EvoDropAffixes {
-    const entry = table?.[(color ?? "").toLowerCase()];
-    return {
-        before: entry?.before ?? EMPTY_AFFIXES.before,
-        after: entry?.after ?? EMPTY_AFFIXES.after,
-    };
-}
 
 /**
  * The link that opens the document at an annotation, or — for selected text
@@ -94,50 +69,29 @@ export function readerLink(annotation: AnnotationJSON): string {
 }
 
 /**
- * One drop, put together.
+ * One drop, put together: the list callout's syntax, then the highlighted
+ * text in quotation marks (or the comment), then the reference.
  *
  * @param source What was dragged: the highlight itself, or its comment.
  * @param reference The rendered reference template.
- * @param affixes The text set for the annotation's colour. `{{cite}}`,
- *   `{{page}}`, `{{link}}`, `{{text}}`, `{{comment}}` and `{{color}}` are
- *   filled in; an affix that places `{{cite}}` or `{{link}}` itself keeps the
- *   reference from being added after the body.
+ * @param syntax The list callout syntax of its kind and colour ('' for none).
  */
 export function composeDrop(
     source: "highlight" | "comment",
     annotation: AnnotationJSON,
     reference: string,
-    affixes: EvoDropAffixes,
     syntax = "",
 ): string {
     const text = (annotation.text ?? "").trim();
     const comment = (annotation.comment ?? "").trim();
-    const values: Record<AffixField, string> = {
-        cite: reference,
-        page: annotation.pageLabel ?? "",
-        link: readerLink(annotation),
-        text,
-        comment,
-        color: annotation.color ?? "",
-    };
-    const fill = (affix: string) =>
-        affix.replace(AFFIX_PATTERN, (_match, name: AffixField) => values[name]);
-
-    let body = comment;
-    if (source === "highlight") {
-        // An image or ink annotation has no text to quote.
-        body = text ? QUOTE_OPEN + text + QUOTE_CLOSE : "";
-    }
-    const placesReference = PLACES_REFERENCE.test(
-        affixes.before + affixes.after,
-    );
-    const parts = [body];
-    if (!placesReference && reference) parts.push(reference);
-    // The drop makes the list item itself: a marker in "before" would be a second one.
-    const line =
-        withoutListMarker(fill(affixes.before)) +
-        parts.filter(Boolean).join(" ") +
-        fill(affixes.after);
+    // An image or ink annotation has no text to quote.
+    const body =
+        source === "highlight"
+            ? text
+                ? QUOTE_OPEN + text + QUOTE_CLOSE
+                : ""
+            : comment;
+    const line = [body, reference].filter(Boolean).join(" ");
     return syntax && line ? `${syntax} ${line}` : line;
 }
 
@@ -184,10 +138,6 @@ async function resolveReaderDrop(
 ): Promise<string[]> {
     const source = payload.evoSource === "comment" ? "comment" : "highlight";
     const settings = services.settings;
-    const table =
-        source === "comment"
-            ? settings.evoCommentDrop
-            : settings.evoHighlightDrop;
     const lines: string[] = [];
     for (const annotation of payload.annotations ?? []) {
         // A comment drag of an annotation without a comment drops nothing.
@@ -204,7 +154,6 @@ async function resolveReaderDrop(
                 source,
                 annotation,
                 reference,
-                affixesForColor(table, annotation.color),
                 calloutSyntax(settings.evoListCallouts, source, annotation.color),
             ),
         );

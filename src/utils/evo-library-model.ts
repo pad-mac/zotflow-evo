@@ -1082,3 +1082,55 @@ export function publicationLine(
     if (pages) line += `: ${pages}`;
     return line;
 }
+
+/** A collection as the guide line needs it (its children in display order). */
+export interface GuideNode {
+    libraryID: number;
+    key: string;
+    children: readonly GuideNode[];
+}
+
+/**
+ * The line along the sub-collections with "Indent sub-collections" off
+ * (every row one under the other): the rows shown inside an open collection
+ * carry it in the arrow's column, under that collection's arrow. A row with
+ * an arrow of its own breaks it (its arrow stands there), and so does a
+ * change of parent (a sub-collection's own ones end, its parent's go on):
+ * each stretch is one line, round where it starts and ends. By row id (`collectionId`, or
+ * `draftKey` for the row where a new collection's name is typed under
+ * `draftParent`): whether its piece starts or ends a stretch. Rows without
+ * the line are not in it.
+ */
+export function flatGuideMarks(
+    roots: readonly GuideNode[],
+    isOpen: (id: string) => boolean,
+    draftParent: { libraryID: number; parentKey: string | null } | null,
+    draftKey: string,
+): Map<string, { start: boolean; end: boolean }> {
+    const rows: { id: string; guide: boolean; parent: string }[] = [];
+    const walk = (nodes: readonly GuideNode[], depth: number, parent: string) => {
+        for (const node of nodes) {
+            const id = collectionId(node.libraryID, node.key);
+            const draftHere =
+                draftParent?.libraryID === node.libraryID &&
+                draftParent.parentKey === node.key;
+            const arrow = node.children.length > 0 || draftHere;
+            rows.push({ id, guide: depth > 0 && !arrow, parent });
+            if (!arrow || !isOpen(id)) continue;
+            if (draftHere) rows.push({ id: draftKey, guide: true, parent: id });
+            walk(node.children, depth + 1, id);
+        }
+    };
+    walk(roots, 0, "");
+    const marks = new Map<string, { start: boolean; end: boolean }>();
+    rows.forEach((row, i) => {
+        if (!row.guide) return;
+        const joins = (other: (typeof rows)[number] | undefined) =>
+            !!other?.guide && other.parent === row.parent;
+        marks.set(row.id, {
+            start: !joins(rows[i - 1]),
+            end: !joins(rows[i + 1]),
+        });
+    });
+    return marks;
+}

@@ -160,14 +160,6 @@ export function calloutsOf(settings: EvoListCallouts): Callout[] {
 
 /** A list item's marker and any task checkbox. */
 const LIST_LINE = /^(\s*)(?:[-*+]|\d+[.)])\s+(?:\[.\]\s+)?/;
-/** A list marker at the start of some text. */
-const LEADING_MARKER = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[.\]\s+)?/;
-
-/** Text without a list marker it starts with (the list item is made where it is dropped). */
-export function withoutListMarker(text: string): string {
-    return text.replace(LEADING_MARKER, "");
-}
-
 /**
  * Where and what to insert for dropped lines at `ch` of `line`. Inside a
  * list item (a task too) the first goes where it was dropped (after the

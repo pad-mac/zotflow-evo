@@ -11,8 +11,10 @@ import {
     bookSearchUrl,
     cellText,
     choosePrimaryAttachment,
+    collectionId,
     creatorSummary,
     filterRows,
+    flatGuideMarks,
     groupAnnotations,
     itemReference,
     mainCreators,
@@ -26,6 +28,7 @@ import type {
     EvoAnnotatedItem,
     EvoCollectionAnnotation,
     EvoItemRow,
+    GuideNode,
 } from "utils/evo-library-model";
 
 describe("which attachment opens", () => {
@@ -217,5 +220,42 @@ describe("the annotation browser", () => {
         expect(itemReference(items.get("A"))).toBe("(Ay 1999, Al)");
         expect(itemReference(items.get("B"))).toBe("(Bee 2001, Beta)");
         expect(annotationColors(list)).toEqual(["#ffd400", "#ff6666", "#5fb236"]);
+    });
+});
+
+describe("the line along sub-collections with indenting off", () => {
+    const node = (key: string, children: GuideNode[] = []): GuideNode => ({ libraryID: 1, key, children });
+    const tree = [
+        node("LIT", [node("FUR"), node("SPE", [node("SP1"), node("SP2")]), node("STS")]),
+        node("TEA", [node("SEM")]),
+        node("EMPTY"),
+    ];
+    const id = (key: string) => collectionId(1, key);
+    const marks = (open: string[], draft: { libraryID: number; parentKey: string | null } | null = null) =>
+        Object.fromEntries(
+            [...flatGuideMarks(tree, (i) => open.map(id).includes(i), draft, "DRAFT")].map(([k, m]) => [
+                k.replace(/^1:/, ""),
+                (m.start ? "S" : "") + (m.end ? "E" : "") || "-",
+            ]),
+        );
+
+    it("closed collections: no line", () => {
+        expect(marks([])).toEqual({});
+    });
+
+    it("under an open collection, its sub-collections; broken where one has an arrow of its own", () => {
+        expect(marks(["LIT", "TEA"])).toEqual({ FUR: "SE", STS: "SE", SEM: "SE" });
+    });
+
+    it("an open sub-collection's own rows are a line of their own; its parent's go on after them", () => {
+        expect(marks(["LIT", "SPE"])).toEqual({ FUR: "SE", SP1: "S", SP2: "E", STS: "SE" });
+        // Without the arrow between them, rows of one parent are one line.
+        expect(marks(["LIT"])).toEqual({ FUR: "SE", STS: "SE" });
+    });
+
+    it("the row where a new sub-collection is named is on it too, first", () => {
+        expect(marks(["LIT"], { libraryID: 1, parentKey: "LIT" })).toEqual({ DRAFT: "S", FUR: "E", STS: "SE" });
+        // A new collection under one without sub-collections gives it an arrow.
+        expect(marks(["EMPTY"], { libraryID: 1, parentKey: "EMPTY" })).toEqual({ DRAFT: "SE" });
     });
 });

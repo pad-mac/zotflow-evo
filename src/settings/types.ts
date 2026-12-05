@@ -114,13 +114,6 @@ export interface ZotFlowSettings {
      */
     readerNoteStripBanner: string;
     /**
-     * ZotFlow Evo: text put before and after a comment dragged from the note
-     * strip into a note, per annotation colour (lower-case hex, e.g. "#ffd400").
-     */
-    evoCommentDrop: Record<string, EvoDropAffixes>;
-    /** ZotFlow Evo: the same for a highlight (or selected text) dragged from the reader. */
-    evoHighlightDrop: Record<string, EvoDropAffixes>;
-    /**
      * ZotFlow Evo: LiquidJS template for the linked reference that follows a
      * dropped highlight or comment.
      */
@@ -227,12 +220,6 @@ export interface ZotFlowSettings {
     cslStylesFolder: string;
 }
 
-/** ZotFlow Evo: text around a comment dropped into a note. */
-export interface EvoDropAffixes {
-    before: string;
-    after: string;
-}
-
 /** ZotFlow Evo: default line above the note strip — author, year, title, publication, book. */
 export const DEFAULT_NOTE_STRIP_BANNER =
     "{{ item.creatorSummary | default: item.creators[0].lastName | default: item.creators[0].name }}{% if item.year %} {{ item.year }}{% endif %} · {{ item.title }}{% if item.publicationTitle %} · {{ item.publicationTitle }}{% endif %}{% if item.bookTitle %} · {{ item.bookTitle }}{% endif %}";
@@ -334,8 +321,6 @@ export const DEFAULT_SETTINGS: ZotFlowSettings = {
     readerNoteStripHighlights: false,
     readerNoteStripWidth: 320,
     readerNoteStripBanner: DEFAULT_NOTE_STRIP_BANNER,
-    evoCommentDrop: {},
-    evoHighlightDrop: {},
     evoDropLinkTemplate: DEFAULT_DROP_LINK_TEMPLATE,
     evoSourceLinksOpenAttachment: true,
     autoSyncPull: true,

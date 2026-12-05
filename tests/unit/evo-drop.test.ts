@@ -9,7 +9,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
-    affixesForColor,
     composeDrop,
     handleReaderDrop,
     plainCommentDrop,
@@ -19,13 +18,10 @@ import {
 import { defaultListCallouts } from "utils/evo-list-callouts";
 
 import type { Editor } from "obsidian";
-import type { EvoDropAffixes } from "settings/types";
 import type { AnnotationJSON } from "types/zotero-reader";
 import type { ZotFlowCitationPayload } from "ui/editor/citation-helper";
 
 interface MockState {
-    evoCommentDrop: Record<string, EvoDropAffixes>;
-    evoHighlightDrop: Record<string, EvoDropAffixes>;
     evoDropLinkTemplate: string;
     evoListCallouts: unknown;
     rendered: { libraryID: number; key: string; source: string; extra: Record<string, unknown> }[];
@@ -35,8 +31,6 @@ interface MockState {
 }
 
 const state = vi.hoisted(() => ({
-    evoCommentDrop: {},
-    evoHighlightDrop: {},
     evoDropLinkTemplate: "TEMPLATE",
     evoListCallouts: undefined,
     rendered: [],
@@ -49,8 +43,6 @@ vi.mock("services/services", () => ({
     services: {
         get settings() {
             return {
-                evoCommentDrop: state.evoCommentDrop,
-                evoHighlightDrop: state.evoHighlightDrop,
                 evoDropLinkTemplate: state.evoDropLinkTemplate,
                 evoListCallouts: state.evoListCallouts,
             };
@@ -150,13 +142,10 @@ const payload = (patch: Partial<ZotFlowCitationPayload> = {}): ZotFlowCitationPa
     ...patch,
 });
 
-const NONE: EvoDropAffixes = { before: "", after: "" };
 const ANNOTATION_LINK =
     "obsidian://zotflow?type=open-annotation&libraryID=7&key=ANNO0001";
 
 beforeEach(() => {
-    state.evoCommentDrop = {};
-    state.evoHighlightDrop = {};
     state.evoDropLinkTemplate = "TEMPLATE";
     state.evoListCallouts = defaultListCallouts();
     state.rendered = [];
@@ -199,71 +188,33 @@ describe("readerLink", () => {
 
 describe("composeDrop", () => {
     it("puts a highlight's text in quotation marks, the reference after it", () => {
-        expect(composeDrop("highlight", annotation(), "(ref)", NONE)).toBe(
+        expect(composeDrop("highlight", annotation(), "(ref)")).toBe(
             "“the highlighted words” (ref)",
         );
     });
 
     it("drops a comment as it is, the reference after it", () => {
-        expect(composeDrop("comment", annotation({ comment: "  spaced  " }), "(ref)", NONE)).toBe(
+        expect(composeDrop("comment", annotation({ comment: "  spaced  " }), "(ref)")).toBe(
             "spaced (ref)",
         );
     });
 
-    it("wraps either in the text set for the colour, without a list marker (the drop makes the item)", () => {
-        const affixes = { before: "- & ", after: " #idea" };
-        expect(composeDrop("highlight", annotation(), "(ref)", affixes)).toBe(
-            "& “the highlighted words” (ref) #idea",
-        );
-        expect(composeDrop("comment", annotation(), "(ref)", affixes)).toBe(
-            "& my comment (ref) #idea",
-        );
-    });
-
     it("starts with the list callout's syntax, when there is one", () => {
-        expect(composeDrop("highlight", annotation(), "(ref)", NONE, "#hl/yellow")).toBe(
+        expect(composeDrop("highlight", annotation(), "(ref)", "#hl/yellow")).toBe(
             "#hl/yellow “the highlighted words” (ref)",
         );
-        expect(composeDrop("comment", annotation({ comment: "" }), "", NONE, "#cm/yellow")).toBe("");
-    });
-
-    it("leaves the reference to an affix that places it, or the bare link, itself", () => {
-        expect(
-            composeDrop("comment", annotation(), "(ref)", { before: "{{ cite }}: ", after: "" }),
-        ).toBe("(ref): my comment");
-        expect(
-            composeDrop("highlight", annotation(), "(ref)", { before: "", after: " [{{page}}]({{link}})" }),
-        ).toBe(`“the highlighted words” [12](${ANNOTATION_LINK})`);
-    });
-
-    it("fills the other fields into the affixes", () => {
-        expect(
-            composeDrop("comment", annotation(), "(ref)", {
-                before: "{{color}} “{{text}}” — ",
-                after: " <{{comment}}>",
-            }),
-        ).toBe("#ffd400 “the highlighted words” — my comment (ref) <my comment>");
+        expect(composeDrop("comment", annotation(), "(ref)", "#cm/yellow")).toBe(
+            "#cm/yellow my comment (ref)",
+        );
+        expect(composeDrop("comment", annotation({ comment: "" }), "", "#cm/yellow")).toBe("");
     });
 
     it("drops only the reference for a highlight without text (an image)", () => {
-        expect(composeDrop("highlight", annotation({ text: "" }), "(ref)", NONE)).toBe("(ref)");
+        expect(composeDrop("highlight", annotation({ text: "" }), "(ref)")).toBe("(ref)");
     });
 
     it("drops no stray space when there is no reference", () => {
-        expect(composeDrop("highlight", annotation(), "", NONE)).toBe("“the highlighted words”");
-    });
-});
-
-describe("affixesForColor", () => {
-    it("finds the colour whatever its letter case; other colours get nothing", () => {
-        const table = { "#ffd400": { before: "> ", after: "!" } };
-        expect(affixesForColor(table, "#FFD400")).toEqual({ before: "> ", after: "!" });
-        expect(affixesForColor(table, "#ff6666")).toEqual(NONE);
-        expect(affixesForColor(undefined, undefined)).toEqual(NONE);
-        expect(affixesForColor({ "#ffd400": { before: "* " } as EvoDropAffixes }, "#ffd400")).toEqual({
-            before: "* ",
-            after: "",
-        });
+        expect(composeDrop("highlight", annotation(), "")).toBe("“the highlighted words”");
     });
 });
 
@@ -296,12 +247,10 @@ describe("handleReaderDrop", () => {
     });
 
     it("inserts a dropped highlight into the list item it is dropped in, and moves the cursor behind it", async () => {
-        state.evoHighlightDrop = { "#ffd400": { before: "> ", after: "" } };
-        state.evoCommentDrop = { "#ffd400": { before: "WRONG TABLE ", after: "" } };
         const e = fakeEditor("- ab", 3);
         expect(handleReaderDrop(drop(), e.editor, payload({ evoSource: "highlight" }))).toBe(true);
         await vi.waitFor(() => expect(e.doc).not.toBe("- ab"));
-        const inserted = "#hl/yellow > “the highlighted words” (ref p. 12)";
+        const inserted = "#hl/yellow “the highlighted words” (ref p. 12)";
         expect(e.doc).toBe("- a" + inserted + "b");
         expect(e.cursor).toBe(3 + inserted.length);
     });
@@ -360,9 +309,7 @@ describe("handleReaderDrop", () => {
         expect(extra.page).toBeUndefined();
     });
 
-    it("drops comments one per line, each with its own reference and colour text; empty ones are skipped", async () => {
-        state.evoCommentDrop = { "#ff6666": { before: "! ", after: "" } };
-        state.evoHighlightDrop = { "#ff6666": { before: "WRONG TABLE ", after: "" } };
+    it("drops comments one per line, each with its own reference and its colour's syntax; empty ones are skipped", async () => {
         const e = fakeEditor("");
         handleReaderDrop(
             drop(),
@@ -376,7 +323,7 @@ describe("handleReaderDrop", () => {
             }),
         );
         await vi.waitFor(() => expect(e.doc).not.toBe(""));
-        expect(e.doc).toBe("- #cm/yellow my comment (ref p. 12)\n- #cm/red ! second (ref p. 3)");
+        expect(e.doc).toBe("- #cm/yellow my comment (ref p. 12)\n- #cm/red second (ref p. 3)");
         expect(state.rendered).toHaveLength(2);
     });
 

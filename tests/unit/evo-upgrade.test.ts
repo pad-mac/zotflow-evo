@@ -64,6 +64,16 @@ describe("upgradeEvoSettings", () => {
         expect(s.readerPdfFilters).toEqual({});
     });
 
+    it("the text before and after dropped highlights and comments (until beta.32) is dropped", () => {
+        const s = settings({});
+        const stored = s as unknown as Record<string, unknown>;
+        stored.evoHighlightDrop = { "#5fb236": { before: "$ ", after: "" } };
+        stored.evoCommentDrop = { "#a28ae5": { before: "", after: " !" } };
+        upgradeEvoSettings(s);
+        expect("evoHighlightDrop" in s).toBe(false);
+        expect("evoCommentDrop" in s).toBe(false);
+    });
+
     it("Chicago author-date instead of APA, once; another style chosen stays", () => {
         expect(DEFAULT_SETTINGS.cslDefaultStyleId).toBe("chicago-author-date");
         const apa = settings({ cslDefaultStyleId: "apa", evoChicagoDefault: false });

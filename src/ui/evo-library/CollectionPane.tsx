@@ -20,6 +20,7 @@ import {
     PINNED_SIBLINGS,
     collectionId,
     collectionParents,
+    flatGuideMarks,
     isInside,
     moveKey,
     orderTree,
@@ -98,6 +99,8 @@ export interface CollectionPaneProps {
 }
 
 const MIME_COLLECTION = "application/x-zotflow-evo-collection";
+/** The React key of the row where a new collection's name is typed. */
+const DRAFT_KEY = "zotflow-evo-new-collection";
 
 /** The collection being dragged in this window (drag data cannot be read before the drop). */
 let dragging: {
@@ -228,11 +231,38 @@ export function CollectionPane({
         });
     }, [creating]);
 
+    /**
+     * With "Indent sub-collections" off, the line along the sub-collections
+     * (`flatGuideMarks`), as classes by row id. Filled per library (and the
+     * pinned ones) before their rows are made; with indenting on,
+     * `.zotflow-evo-coll-group` draws the lines instead.
+     */
+    const flatGuides = new Map<string, string>();
+    function markFlatGuides(roots: EvoCollectionNode[]) {
+        if (indent) return;
+        const marks = flatGuideMarks(
+            roots,
+            (id) => open.has(id),
+            creating,
+            DRAFT_KEY,
+        );
+        for (const [id, mark] of marks) {
+            flatGuides.set(
+                id,
+                " has-flat-guide" +
+                    (mark.start ? " is-guide-start" : "") +
+                    (mark.end ? " is-guide-end" : ""),
+            );
+        }
+    }
+
     /** The row where a new collection's name is typed. */
     const draftRow = (depth: number) => (
         <div
-            key="zotflow-evo-new-collection"
-            className="zotflow-evo-coll is-draft"
+            key={DRAFT_KEY}
+            className={
+                "zotflow-evo-coll is-draft" + (flatGuides.get(DRAFT_KEY) ?? "")
+            }
             style={
                 {
                     "--zotflow-evo-depth": indent ? depth : 0,
@@ -515,7 +545,8 @@ export function CollectionPane({
                         (isCurrent(node.libraryID, node.key)
                             ? " is-current"
                             : "") +
-                        (marked ? ` is-drop-${marked}` : "")
+                        (marked ? ` is-drop-${marked}` : "") +
+                        (flatGuides.get(key) ?? "")
                     }
                     style={
                         {
@@ -679,6 +710,12 @@ export function CollectionPane({
     }
 
     const { pinned: pinnedNodes, trees } = splitPinned(libraries, pinned);
+    markFlatGuides(
+        pinnedNodes.map((node) => ({
+            ...node,
+            children: orderTree(node.children, orders, node.libraryID, node.key),
+        })),
+    );
     const pinnedOrder = pinnedNodes.map((n) =>
         collectionId(n.libraryID, n.key),
     );
@@ -708,6 +745,7 @@ export function CollectionPane({
                 );
                 const topOrder = top.map((c) => c.key);
                 const topSiblings = siblingsId(lib.libraryID, null);
+                markFlatGuides(top);
                 return (
                     <div key={lib.libraryID} className="zotflow-evo-lib">
                         <div

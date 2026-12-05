@@ -2,9 +2,10 @@
  * ZotFlow Evo (fork): list callouts built into the plugin, ported from List
  * Callouts, Improved (see `model.ts`). The callouts are the ones of the
  * settings' "List callouts" page: a highlight and a comment of each Zotero
- * colour (utils/evo-list-callouts.ts). While the List Callouts Improved
- * plugin itself is enabled, it draws them and these stay off, so that a
- * line does not get two markers. See FORK.md.
+ * colour (utils/evo-list-callouts.ts). They run alongside the List
+ * Callouts Improved plugin, if it is enabled too (its class names and
+ * commands are its own); a syntax set up in both would be drawn twice.
+ * See FORK.md.
  */
 import { debounce, MarkdownView } from "obsidian";
 
@@ -30,16 +31,7 @@ import type { EditorView } from "@codemirror/view";
 import type { Editor, EditorChange, Plugin } from "obsidian";
 import type { Callout, CalloutConfig } from "ui/editor/list-callouts/model";
 
-/** The id of the plugin these are ported from. */
-export const STANDALONE_PLUGIN_ID = "list-callouts-improved";
-
-interface Host {
-    plugin: Plugin;
-    /** The standalone plugin is enabled. */
-    standalone: () => boolean;
-}
-
-let host: Host | null = null;
+let host: { plugin: Plugin } | null = null;
 let callouts: Callout[] = [];
 let editorConfig: CalloutConfig = NO_CALLOUTS;
 let readingConfig: CalloutConfig = NO_CALLOUTS;
@@ -48,14 +40,9 @@ let hideBullets = false;
 /** What the reading views were last rendered with, to render them again only on a change. */
 let renderedKey = "";
 
-/** Whether List Callouts Improved itself draws the callouts (and these are off). */
-export function standaloneListCallouts(): boolean {
-    return host?.standalone() ?? false;
-}
-
 function compute(): void {
     const settings = services.settings.evoListCallouts;
-    const active = !!settings?.enabled && !standaloneListCallouts();
+    const active = !!settings?.enabled;
     callouts = active && settings ? calloutsOf(settings) : [];
     hideBullets = active && !!settings?.hideBullets;
     if (!callouts.length) {
@@ -123,15 +110,7 @@ function applyChanges(editor: Editor, changes: EditorChange[]): void {
 }
 
 export function registerListCallouts(plugin: Plugin): void {
-    host = {
-        plugin,
-        standalone: () => {
-            const plugins = (plugin.app as unknown as {
-                plugins?: { enabledPlugins?: Set<string> };
-            }).plugins;
-            return !!plugins?.enabledPlugins?.has(STANDALONE_PLUGIN_ID);
-        },
-    };
+    host = { plugin };
     compute();
     renderedKey = JSON.stringify([callouts, readingConfig.colorNestedItems]);
 
@@ -167,16 +146,6 @@ export function registerListCallouts(plugin: Plugin): void {
     plugin.registerEvent(
         plugin.app.workspace.on("window-open", (win) => {
             win.doc.body.toggleClass(HIDE_BULLETS_CLASS, hideBullets);
-        }),
-    );
-    // The standalone plugin may have been turned on or off meanwhile.
-    let standalone = standaloneListCallouts();
-    plugin.registerEvent(
-        plugin.app.workspace.on("layout-change", () => {
-            const now = standaloneListCallouts();
-            if (now === standalone) return;
-            standalone = now;
-            refreshListCallouts();
         }),
     );
     plugin.app.workspace.onLayoutReady(() => refreshListCallouts());
