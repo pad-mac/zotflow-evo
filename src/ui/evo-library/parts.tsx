@@ -195,37 +195,42 @@ export function AnnotationCard({
             onPointerDownCapture={handlePointerDown}
             data-annotation-id={annotation.id}
         >
-            {text && (
-                <div
-                    className="zotflow-evo-card-row is-highlight"
-                    draggable
-                    onDragStart={(e) => drag(e, "highlight")}
-                >
-                    <span className="zotflow-evo-card-bars" aria-hidden="true">
-                        <span className="zotflow-evo-card-bar" />
-                    </span>
-                    <div className="zotflow-evo-card-text">
-                        {page}
-                        {text}
+            {/* As in the reader's strip: one bar in the annotation's colour
+                along what was marked and its comment, the comment in a grey
+                bubble after it. */}
+            <div
+                className={
+                    "zotflow-evo-card-body" +
+                    (comment ? " has-comment" : "") +
+                    (comment && !text ? " is-comment-only" : "")
+                }
+            >
+                <span className="zotflow-evo-card-bar" aria-hidden="true" />
+                {text && (
+                    <div
+                        className="zotflow-evo-card-row is-highlight"
+                        draggable
+                        onDragStart={(e) => drag(e, "highlight")}
+                    >
+                        <div className="zotflow-evo-card-text">
+                            {page}
+                            {text}
+                        </div>
                     </div>
-                </div>
-            )}
-            {comment && (
-                <div
-                    className="zotflow-evo-card-row is-comment"
-                    draggable
-                    onDragStart={(e) => drag(e, "comment")}
-                >
-                    <span className="zotflow-evo-card-bars" aria-hidden="true">
-                        <span className="zotflow-evo-card-bar" />
-                        <span className="zotflow-evo-card-bar" />
-                    </span>
-                    <div className="zotflow-evo-card-text">
-                        {!text && page}
-                        <Markdown text={comment} />
+                )}
+                {comment && (
+                    <div
+                        className="zotflow-evo-card-row is-comment"
+                        draggable
+                        onDragStart={(e) => drag(e, "comment")}
+                    >
+                        <div className="zotflow-evo-card-text">
+                            {!text && page}
+                            <Markdown text={comment} />
+                        </div>
                     </div>
-                </div>
-            )}
+                )}
+            </div>
             {reference && (
                 <div className="zotflow-evo-card-ref">{reference}</div>
             )}

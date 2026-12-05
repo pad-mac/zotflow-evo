@@ -8,10 +8,12 @@ import {
 } from "utils/evo-library-model";
 
 import { DEFAULT_FULLTEXT_LAYOUT } from "utils/evo-fulltext";
+import { defaultListCallouts } from "utils/evo-list-callouts";
 
 import type { CustomReaderTheme } from "types/zotero-reader";
 import type { AnnotationLayout } from "utils/evo-library-model";
 import type { FulltextLayout } from "utils/evo-fulltext";
+import type { EvoListCallouts } from "utils/evo-list-callouts";
 import type { PdfFilter } from "utils/evo-pdf-filter";
 import type { OutputFormat as CslOutputFormat } from "worker/csl";
 
@@ -213,6 +215,8 @@ export interface ZotFlowSettings {
     evoGroupFolders: SharedFolderConfig[];
     /** ZotFlow Evo: the tag each annotation colour gets in source notes (by colour hex, without "#"). */
     evoAnnotationTagNames: Record<string, string>;
+    /** ZotFlow Evo: list callouts for highlights and comments, by colour (utils/evo-list-callouts.ts). */
+    evoListCallouts: EvoListCallouts;
     /** ZotFlow Evo: the languages OCR reads (Tesseract codes), as last chosen in the PDF editing menu. */
     evoOcrLanguages: string[];
     /** CSL renderer: default style id (slug or custom style key). */
@@ -376,6 +380,7 @@ export const DEFAULT_SETTINGS: ZotFlowSettings = {
     evoChicagoDefault: false,
     evoGroupFolders: [],
     evoAnnotationTagNames: {},
+    evoListCallouts: defaultListCallouts(),
     cslDefaultStyleId: "chicago-author-date",
     cslDefaultFormat: "markdown",
     cslStylesFolder: "",

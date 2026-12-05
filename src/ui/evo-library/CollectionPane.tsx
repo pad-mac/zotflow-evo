@@ -560,20 +560,33 @@ export function CollectionPane({
                         </span>
                     )}
                 </div>
-                {expanded &&
-                    creating?.libraryID === node.libraryID &&
-                    creating.parentKey === node.key &&
-                    draftRow(depth + 1)}
-                {expanded &&
-                    children.map((child) =>
-                        renderCollection(
-                            child,
-                            depth + 1,
-                            childSiblings,
-                            child.key,
-                            childOrder,
-                        ),
-                    )}
+                {expanded && (children.length > 0 || draftHere) && (
+                    // With indenting on, a subdued line runs from under the
+                    // collection's arrow along its sub-collections.
+                    <div
+                        className={
+                            "zotflow-evo-coll-group" +
+                            (indent ? " has-guide" : "")
+                        }
+                        role="group"
+                        style={
+                            {
+                                "--zotflow-evo-depth": indent ? depth : 0,
+                            } as React.CSSProperties
+                        }
+                    >
+                        {draftHere && draftRow(depth + 1)}
+                        {children.map((child) =>
+                            renderCollection(
+                                child,
+                                depth + 1,
+                                childSiblings,
+                                child.key,
+                                childOrder,
+                            ),
+                        )}
+                    </div>
+                )}
             </React.Fragment>
         );
     }

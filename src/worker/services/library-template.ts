@@ -46,6 +46,7 @@ import {
     renderAnnotations,
     serializeNoteData,
 } from "utils/evo-source-note";
+import { normalizeListCallouts } from "utils/evo-list-callouts";
 import { attachmentKind, choosePrimaryAttachment } from "utils/evo-library-model";
 import { ZOTERO_FIELDS } from "types/zotero-base-fields";
 import { ITEM_TYPE_CREATORS } from "types/zotero-csl-schema";
@@ -1226,6 +1227,10 @@ export class LibraryTemplateService {
             tagNames: this.settings.evoAnnotationTagNames ?? {},
             imageFolder,
             markdown,
+            callouts: normalizeListCallouts(
+                this.settings.evoListCallouts,
+                this.settings.evoAnnotationTagNames ?? {},
+            ),
         });
 
         // The file a double click opens, for the "pdf" link.

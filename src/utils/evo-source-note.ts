@@ -23,8 +23,11 @@
  */
 
 import { interleaveOutline, placementOf } from "utils/evo-outline-list";
+import { DEFAULT_TAG_NAMES } from "utils/evo-annotation-colors";
+import { calloutSyntax } from "utils/evo-list-callouts";
 import { naturalName } from "utils/evo-names";
 
+import type { EvoListCallouts } from "utils/evo-list-callouts";
 import type { OutlineHeading } from "utils/evo-outline-list";
 
 /** An annotation as the note keeps it. */
@@ -63,16 +66,7 @@ const DATA_OPEN = "%% zotflow-data";
 const DATA_HEAD = `${DATA_OPEN} — what a restore needs, one annotation per line; generated, do not edit`;
 
 /** Zotero's eight colours, with the names their tags get. */
-export const DEFAULT_TAG_NAMES: Record<string, string> = {
-    ffd400: "yellow",
-    ff6666: "red",
-    "5fb236": "green",
-    "2ea8e5": "blue",
-    a28ae5: "purple",
-    e56eee: "magenta",
-    f19837: "orange",
-    aaaaaa: "gray",
-};
+export { DEFAULT_TAG_NAMES };
 
 const TYPE_TAGS: Record<string, string> = {
     highlight: "hl",
@@ -201,7 +195,10 @@ function strike(line: string): string {
  * A comment as nested list items: each paragraph one item, lists in it
  * kept (one level deeper), Zotero's tags at the end of the first line.
  */
-export function commentLines(comment: string, opts: { struck?: boolean; tags?: string[] } = {}): string[] {
+export function commentLines(
+    comment: string,
+    opts: { struck?: boolean; tags?: string[]; syntax?: string } = {},
+): string[] {
     const out: string[] = [];
     const blocks = comment
         .replace(/\r\n?/g, "\n")
@@ -223,6 +220,15 @@ export function commentLines(comment: string, opts: { struck?: boolean; tags?: s
             });
         }
     }
+    // ZotFlow Evo (beta.32): the comment's list callout, after the first
+    // line's marker (and checkbox).
+    const syntax = opts.syntax?.trim();
+    if (syntax && out.length) {
+        out[0] = out[0]!.replace(
+            /^(\s*(?:[-*+]|\d+[.)])\s+(?:\[.\]\s+)?)/,
+            `$1${syntax} `,
+        );
+    }
     const tags = (opts.tags ?? []).map(obsidianTag).filter(Boolean);
     if (tags.length) {
         const mark = tags.map((t) => `#${t}`).join(" ");
@@ -239,6 +245,12 @@ export interface RenderOptions {
     imageFolder?: string | null;
     /** Each annotation's text and comment as Markdown (Zotero's may be HTML), by key. */
     markdown?: Map<string, { text: string; comment: string }>;
+    /**
+     * ZotFlow Evo (beta.32): the list callouts' syntax for a highlight and a
+     * comment of a colour. A highlight then starts with its syntax instead
+     * of `#hl/<colour>`; a comment with its own.
+     */
+    callouts?: EvoListCallouts;
 }
 
 /** One annotation as a list item (with its comment under it). */
@@ -258,12 +270,17 @@ export function annotationItem(a: NoteAnnotation, opts: RenderOptions = {}): str
         body = quoteText(md.text);
     }
     if (struck && body && !body.startsWith("![[")) body = `~~${body}~~`;
-    const parts = [`- ${tagFor(a.type, a.color, opts.tagNames)}`];
+    const lead =
+        a.type === "highlight" && opts.callouts
+            ? calloutSyntax(opts.callouts, "highlight", a.color)
+            : tagFor(a.type, a.color, opts.tagNames);
+    const parts = [lead ? `- ${lead}` : "-"];
     if (body) parts.push(body);
     let tail = a.pageLabel ? ` · p. ${a.pageLabel}` : "";
     if (struck) tail += ` · *removed ${a.removed}*`;
     const first = `${parts.join(" ")}${tail} ^${a.key}`;
-    return [first, ...commentLines(comment, { struck, tags: a.tags })];
+    const syntax = opts.callouts ? calloutSyntax(opts.callouts, "comment", a.color) : "";
+    return [first, ...commentLines(comment, { struck, tags: a.tags, syntax })];
 }
 
 export interface RenderFile {

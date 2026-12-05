@@ -1730,7 +1730,7 @@ describe("ZotFlow Evo: the list-format default note", () => {
         const out = await service.renderLibrarySourceNote(item, null, {});
         if (process.env.ZF_SHOW_NOTE) (await import("node:fs")).writeFileSync(process.env.ZF_SHOW_NOTE, out);
         expect(out).toContain("# A Study of Things");
-        expect(out).toContain("# Annotations\n\n## Chapter One\n\n- #hl/yellow “quoted **text**” · p. 5 ^ANNOTAT1\n\t- my *note*\n\n## Chapter Two\n\n- #hl/red “second” · p. 9 ^ANNOTAT2");
+        expect(out).toContain("# Annotations\n\n## Chapter One\n\n- #hl/yellow “quoted **text**” · p. 5 ^ANNOTAT1\n\t- #cm/yellow my *note*\n\n## Chapter Two\n\n- #hl/red “second” · p. 9 ^ANNOTAT2");
         // The whole outline is kept in the data block; the note shows parts with annotations.
         expect(out.split("%% zotflow-data")[0]).not.toContain("Unread");
         expect(out).toMatch(/%% zotflow-data[^\n]*\n\{"attachment":"ATTACH01","md5":"","outline":/);

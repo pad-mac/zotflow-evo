@@ -32,9 +32,29 @@ type HasCredentials = { [K in CredentialKey]?: string } & {
 const folderSecretId = (id: string) => `evo-folder-${id}`;
 const FOLDER_ID = /^[a-z0-9]+$/;
 
+/**
+ * ZotFlow Evo: the secrets this session has seen, per storage: read at
+ * load, or saved. An empty field clears a stored secret only when it is
+ * one of these (someone emptied it). An empty field that never had a value
+ * this session may only be one whose read failed at startup (the keychain
+ * not ready); saving it as empty would delete the real key for good.
+ */
+const held = new WeakMap<SecretStorage, Map<string, string>>();
+
+function heldFor(storage: SecretStorage): Map<string, string> {
+    let map = held.get(storage);
+    if (!map) {
+        map = new Map();
+        held.set(storage, map);
+    }
+    return map;
+}
+
 function readSecret(storage: SecretStorage, id: string): string | null {
     try {
-        return storage.getSecret(id);
+        const value = storage.getSecret(id);
+        if (value) heldFor(storage).set(id, value);
+        return value;
     } catch {
         return null;
     }
@@ -50,6 +70,21 @@ function writeSecret(storage: SecretStorage, id: string, value: string): void {
 }
 
 /**
+ * A value to keep: a non-empty one is stored; an empty one clears the
+ * stored secret only if this session had a value for it (see `held`).
+ */
+function keepSecret(storage: SecretStorage, id: string, value: string | undefined): void {
+    const known = heldFor(storage);
+    if (typeof value === "string" && value.length > 0) {
+        writeSecret(storage, id, value);
+        known.set(id, value);
+    } else if (known.get(id)) {
+        writeSecret(storage, id, "");
+        known.delete(id);
+    }
+}
+
+/**
  * Persist sensitive credentials to SecretStorage.
  */
 export function saveCredentials<T extends HasCredentials>(
@@ -57,13 +92,7 @@ export function saveCredentials<T extends HasCredentials>(
     storage: SecretStorage,
 ): void {
     for (const key of CREDENTIAL_KEYS) {
-        const value = settings[key];
-        if (typeof value === "string" && value.length > 0) {
-            writeSecret(storage, SECRET_ID[key], value);
-        } else {
-            // Remove stale secret if field was cleared
-            writeSecret(storage, SECRET_ID[key], "");
-        }
+        keepSecret(storage, SECRET_ID[key], settings[key]);
     }
     // ZotFlow Evo: each shared folder's password; those of folders no
     // longer set up are cleared.
@@ -72,7 +101,7 @@ export function saveCredentials<T extends HasCredentials>(
         if (!folder.id || !FOLDER_ID.test(folder.id)) continue;
         const id = folderSecretId(folder.id);
         kept.add(id);
-        writeSecret(storage, id, folder.password ?? "");
+        keepSecret(storage, id, folder.password);
     }
     let listed: string[] = [];
     try {
@@ -133,6 +162,36 @@ export function loadCredentials<T extends HasCredentials>(
 }
 
 /**
+ * ZotFlow Evo: clear one credential for good (the user asked to forget it),
+ * whether or not this session could read it.
+ */
+export function forgetCredential(storage: SecretStorage, key: CredentialKey): void {
+    writeSecret(storage, SECRET_ID[key], "");
+    heldFor(storage).delete(SECRET_ID[key]);
+}
+
+/**
+ * ZotFlow Evo: read again the credentials that are empty in `settings` (a
+ * read at startup can fail while the system keychain is not ready).
+ * Returns the ones found.
+ */
+export function recoverCredentials<T extends HasCredentials>(
+    settings: T,
+    storage: SecretStorage,
+): CredentialKey[] {
+    const found: CredentialKey[] = [];
+    for (const key of CREDENTIAL_KEYS) {
+        if (settings[key]) continue;
+        const value = readSecret(storage, SECRET_ID[key]);
+        if (value) {
+            settings[key] = value;
+            found.push(key);
+        }
+    }
+    return found;
+}
+
+/**
  * Return a shallow copy of settings with all credential fields removed.
  * Use this before persisting to data.json.
  */
@@ -155,6 +214,6 @@ export function stripCredentials<T extends HasCredentials>(settings: T): T {
  */
 export function clearCredentials(storage: SecretStorage): void {
     for (const key of CREDENTIAL_KEYS) {
-        writeSecret(storage, SECRET_ID[key], "");
+        forgetCredential(storage, key);
     }
 }

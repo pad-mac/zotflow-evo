@@ -4,9 +4,11 @@
  */
 import {
     DEFAULT_DROP_LINK_TEMPLATE,
+    DEFAULT_SETTINGS,
     PREVIOUS_DROP_LINK_TEMPLATES,
 } from "settings/types";
 
+import { normalizeListCallouts } from "utils/evo-list-callouts";
 import {
     DEFAULT_ATTACH_FILENAME,
     DEFAULT_COLLECTION_COLUMNS,
@@ -24,6 +26,14 @@ import type { ZotFlowSettings } from "settings/types";
  * any other value; it is recognised by being exactly an earlier default.
  */
 export function upgradeEvoSettings(settings: ZotFlowSettings): void {
+    // Beta.32: list callouts. Never saved: the defaults, with the colour
+    // names the notes' tags already use; saved: made whole (and a copy, so
+    // that an edit never changes the defaults).
+    const callouts = settings.evoListCallouts;
+    settings.evoListCallouts = normalizeListCallouts(
+        callouts === DEFAULT_SETTINGS.evoListCallouts ? null : callouts,
+        settings.evoAnnotationTagNames ?? {},
+    );
     if (PREVIOUS_DROP_LINK_TEMPLATES.includes(settings.evoDropLinkTemplate)) {
         settings.evoDropLinkTemplate = DEFAULT_DROP_LINK_TEMPLATE;
     }

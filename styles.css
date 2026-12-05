@@ -3839,7 +3839,12 @@ body:not(.is-mobile)
 .zotflow-evo-view {
     --zotflow-evo-row: 26px;
     --zotflow-evo-line: 20px;
-    --zotflow-evo-gutter: 18px;
+    /* Room for an annotation's colour bar and a gap before a comment's
+       bubble (the reader's strip has the same). */
+    --zotflow-evo-gutter: 22px;
+    --zotflow-evo-comment-fill: color-mix(in srgb, var(--text-normal) 6%, transparent);
+    --zotflow-evo-comment-pad: 5px;
+    --zotflow-evo-bubble-pad: 8px;
 }
 
 .zotflow-evo-icon {
@@ -4007,6 +4012,25 @@ body:not(.is-mobile)
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* A collection's sub-collections: with indenting on, a subdued line with
+   round ends under the collection's arrow (centred on it: the row's margin
+   and padding plus half the arrow's width), along them. */
+.zotflow-evo-coll-group {
+    position: relative;
+}
+
+.zotflow-evo-coll-group.has-guide::before {
+    content: "";
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    inset-inline-start: calc(var(--zotflow-evo-depth, 0) * 14px + 4px + 4px + 8px - 1px);
+    width: 2px;
+    border-radius: 999px;
+    background-color: var(--nav-indentation-guide-color, var(--background-modifier-border));
+    pointer-events: none;
 }
 
 /* A library the last sync could not finish (services/evo-sync-health.ts). */
@@ -4465,6 +4489,10 @@ body.zotflow-evo-col-resizing * {
     cursor: pointer;
 }
 
+.zotflow-evo-card-body {
+    position: relative;
+}
+
 .zotflow-evo-card-row {
     position: relative;
     min-height: var(--zotflow-evo-line);
@@ -4473,23 +4501,48 @@ body.zotflow-evo-col-resizing * {
 }
 
 .zotflow-evo-card-row + .zotflow-evo-card-row {
-    margin-top: 2px;
+    margin-top: 4px;
 }
 
-.zotflow-evo-card-bars {
+/* The comment: its text lined up with what was marked, on a rounded grey
+   that starts a little after the bar (as much room left of the text as
+   right of it). */
+.zotflow-evo-card-row.is-comment {
+    isolation: isolate;
+    padding-block: var(--zotflow-evo-comment-pad);
+    padding-inline-end: calc(var(--zotflow-evo-bubble-pad) + 4px);
+}
+
+.zotflow-evo-card-row.is-comment::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset-block: 0;
+    inset-inline: calc(var(--zotflow-evo-gutter) - var(--zotflow-evo-bubble-pad)) 4px;
+    border-radius: 10px;
+    background-color: var(--zotflow-evo-comment-fill);
+    pointer-events: none;
+}
+
+/* One bar from the first line of what was marked to the last of its
+   comment, fully round at both ends. */
+.zotflow-evo-card-bar {
     position: absolute;
     top: 2px;
     bottom: 2px;
     inset-inline-start: 6px;
-    display: flex;
-    gap: 2px;
+    width: 3px;
+    border-radius: 999px;
+    background-color: var(--zotflow-evo-color);
     pointer-events: none;
 }
 
-.zotflow-evo-card-bar {
-    width: 3px;
-    border-radius: 2px;
-    background-color: var(--zotflow-evo-color);
+.zotflow-evo-card-body.has-comment > .zotflow-evo-card-bar {
+    bottom: calc(var(--zotflow-evo-comment-pad) + 2px);
+}
+
+.zotflow-evo-card-body.is-comment-only > .zotflow-evo-card-bar {
+    top: calc(var(--zotflow-evo-comment-pad) + 2px);
 }
 
 .zotflow-evo-card-text {
@@ -5434,4 +5487,514 @@ body.minimal-focus-mode
     text-decoration: underline wavy var(--text-error);
     text-decoration-thickness: 1px;
     text-underline-offset: 3px;
+}
+
+/* ===================================================================
+   ZotFlow Evo: list callouts, ported from List Callouts, Improved
+   (github.com/danyim/obsidian-list-callouts-improved, 1.11.0,
+   GPL-3.0-or-later). Classes and properties prefixed zotflow-lc-.
+   Code in src/ui/editor/list-callouts/. See FORK.md.
+   =================================================================== */
+
+/* @settings
+
+name: ZotFlow list callouts
+id: zotflow-list-callouts
+settings:
+  -
+    id: zotflow-lc-bg-opacity-light
+    title: "Background Intensity (light)"
+    type: variable-number-slider
+    default: 0.1
+    min: 0
+    max: 1
+    step: 0.01
+  -
+    id: zotflow-lc-bg-opacity-dark
+    title: "Background Intensity (dark)"
+    type: variable-number-slider
+    default: 0.15
+    min: 0
+    max: 1
+    step: 0.01
+  -
+    id: zotflow-lc-highlight-opacity-light
+    title: "Highlight Intensity (light)"
+    type: variable-number-slider
+    default: 0.1
+    min: 0
+    max: 1
+    step: 0.01
+  -
+    id: zotflow-lc-highlight-opacity-dark
+    title: "Highlight Intensity (dark)"
+    type: variable-number-slider
+    default: 0.15
+    min: 0
+    max: 1
+    step: 0.01
+  -
+    id: zotflow-lc-bg-top
+    title: "Callout Padding: Top"
+    type: variable-number-slider
+    default: 0
+    format: px
+    min: 0
+    max: 60
+    step: 1
+  -
+    id: zotflow-lc-bg-right
+    title: "Callout Padding: Right"
+    type: variable-number-slider
+    default: 0
+    format: px
+    min: 0
+    max: 60
+    step: 1
+  -
+    id: zotflow-lc-bg-bottom
+    title: "Callout Padding: Bottom"
+    type: variable-number-slider
+    default: 0
+    format: px
+    min: 0
+    max: 60
+    step: 1
+  -
+    id: zotflow-lc-bg-top-reading
+    title: "Callout Padding: Top (reading mode)"
+    type: variable-number-slider
+    default: 0
+    format: px
+    min: 0
+    max: 60
+    step: 1
+  -
+    id: zotflow-lc-bg-right-reading
+    title: "Callout Padding: Right (reading mode)"
+    type: variable-number-slider
+    default: 0
+    format: px
+    min: 0
+    max: 60
+    step: 1
+  -
+    id: zotflow-lc-bg-bottom-reading
+    title: "Callout Padding: Bottom (reading mode)"
+    type: variable-number-slider
+    default: 0
+    format: px
+    min: 0
+    max: 60
+    step: 1
+  -
+    id: zotflow-lc-bg-left-reading
+    title: "Callout Padding: Left (reading mode)"
+    type: variable-number-slider
+    default: 27
+    format: px
+    min: 0
+    max: 60
+    step: 1
+*/
+
+:root {
+  --zotflow-lc-bg-top: 0px;
+  --zotflow-lc-bg-right: 0px;
+  --zotflow-lc-bg-bottom: 0px;
+
+  --zotflow-lc-bg-top-reading: 0px;
+  --zotflow-lc-bg-right-reading: 0px;
+  --zotflow-lc-bg-bottom-reading: 0px;
+  --zotflow-lc-bg-left-reading: 27px;
+
+  --zotflow-lc-bg-opacity-light: 0.1;
+  --zotflow-lc-bg-opacity-dark: 0.15;
+
+  --zotflow-lc-highlight-opacity-light: 0.1;
+  --zotflow-lc-highlight-opacity-dark: 0.15;
+}
+
+/* `left: 0` is the fallback for a top-level line -- one with no ancestor
+   list items -- which is also where it belongs: reaching the line's own
+   edge covers the list marker itself (bullet, checkbox or number alike)
+   rather than excluding it. `alignCalloutBackgrounds` in extension.ts
+   overwrites it for a nested line, where "the line's own edge" reaches
+   through every ancestor's own indentation too far left, past this item's
+   own marker (mgmeyers/obsidian-list-callouts#91's numbered-list case is
+   the same defect once flattened to one level: a fixed offset, tuned
+   against one marker width, either excluded too little of a wider one or,
+   at a flat 0, correctly covered every width but had no per-line ancestor
+   indentation to exclude in the first place). CodeMirror renders that
+   indentation as a real, measurable element (`.cm-hmd-list-indent`) with no
+   equivalent for "this item's own marker width," which is why the fix
+   measures the former rather than computing the latter.
+
+   Vertically the box still spans the whole line, but the paint stays out
+   of the line's own top and bottom padding: Obsidian spaces list items
+   with padding on the line (--list-spacing), and a band covering it left
+   consecutive callouts as one unbroken block of color (#41), where
+   reading mode's band sits inside the item's padding and the original
+   plugin's inherited the line's. Inherited rather than read from the
+   variable, so a theme that spaces its lists some other way is still
+   matched. The ::after below is what actually carries the color, sized
+   to the content box, and content-box clipping keeps the opaque base
+   layer to the same area. Only the vertical padding is inherited: the
+   horizontal is the marker indent the left offset above already handles,
+   and with it inherited too the band stopped short of the marker (see
+   the numbered-list history above). */
+.zotflow-lc-list-bg {
+  background-color: var(--background-primary);
+  background-clip: content-box;
+  position: absolute;
+  top: calc(-1 * var(--zotflow-lc-bg-top));
+  right: calc(-1 * var(--zotflow-lc-bg-right));
+  bottom: calc(-1 * var(--zotflow-lc-bg-bottom));
+  left: 0;
+  padding-block: inherit;
+  padding-inline: 0;
+  display: block;
+  z-index: -1;
+  pointer-events: none;
+}
+
+.zotflow-lc-list-bg::after {
+  background-color: rgba(var(--zotflow-lc-callout-color), var(--zotflow-lc-bg-opacity-light));
+  content: " ";
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 4px;
+}
+
+.theme-dark .zotflow-lc-list-bg::after {
+  background-color: rgba(var(--zotflow-lc-callout-color), var(--zotflow-lc-bg-opacity-dark));
+}
+
+/* An item that wraps onto further lines is one band in reading mode, and
+   here too (#43): each of its lines carries a band of its own, joined end
+   to end. The line's own vertical padding, kept clear of the band above
+   so consecutive items stay apart, is exactly the gap that would show
+   between the lines of one item, so within a run it is covered after all:
+   a line with another after it (`continued`) paints down through its
+   bottom padding and squares off its bottom corners, and a continuation
+   line paints up through its top padding and squares off its top ones.
+   The run's first and last lines keep their outer corners and padding, so
+   the whole still reads as one rounded band spaced from its neighbors.
+   The Style Settings padding sliders go with the outer edges as well. */
+.zotflow-lc-list-callout-continued > .zotflow-lc-list-bg {
+  bottom: 0;
+  padding-bottom: 0;
+}
+
+.zotflow-lc-list-callout-continued > .zotflow-lc-list-bg::after {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.zotflow-lc-list-callout-continuation > .zotflow-lc-list-bg {
+  top: 0;
+  padding-top: 0;
+}
+
+.zotflow-lc-list-callout-continuation > .zotflow-lc-list-bg::after {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+/* A callout may override its marker's color on its own; without one the
+   marker falls back to the callout color the background uses. */
+.zotflow-lc-list-marker {
+  font-family: var(--font-monospace);
+  font-weight: bold;
+  color: rgb(var(--zotflow-lc-callout-marker-color, var(--zotflow-lc-callout-color)));
+  pointer-events: none;
+}
+
+.zotflow-lc-list-marker > svg {
+  position: relative;
+  width: 1em;
+  height: 1em;
+  top: 0.125em;
+}
+
+/* Source mode (#49): the callout character stays in the text, where it can
+   be seen and edited, and takes the marker's color and nothing else of its
+   styling, so it still reads as raw markdown. Both a list callout's and a
+   highlight's. */
+.zotflow-lc-raw-marker {
+  color: rgb(var(--zotflow-lc-callout-marker-color, var(--zotflow-lc-callout-color)));
+}
+
+/* "Hide bullets and numbers" (mgmeyers/obsidian-list-callouts#59): the
+   callout marker is drawn where the bullet or number would be, the way a
+   checkbox stands in for a bullet. main.ts keeps the body class in step
+   with the setting, and everything the setting changes is here, so every
+   open editor, rendered note and settings preview follows it at once.
+   Scoped to callout lines: a plain list item keeps its bullet. A checkbox
+   is left alone in both renderers (.task-list-label in the editor, a
+   task-list-item <li> that already sets list-style: none in reading
+   view): it is the one marker that can be clicked. So is an item that is
+   a callout by a tag (#58, .zotflow-lc-tag-callout): its marker sits where the tag
+   is, which may be anywhere on the line, so nothing would take the
+   bullet's place.
+
+   Editor. Obsidian draws a bullet as .list-bullet and a number as
+   .list-number, both inside the line's formatting span, after its own
+   inline-start padding. Both are removed from flow rather than made
+   invisible, so the marker slides forward to exactly where they began.
+   The bullet's span differs from the number's in one detail: its space
+   is a text node beside the glyph, where a number's sits inside
+   .list-number, so hiding the glyph alone left the bullet line's marker a
+   space further along than the numbered line's. As a flex container the
+   span drops a whitespace-only text node from layout, which evens the
+   two out, while the raw "- " Obsidian reveals in the span when the
+   caret enters it is a real text run and still renders. The band's own
+   inset for a bullet (alignCalloutBackgrounds in extension.ts) goes with
+   the bullet, so the two lines get one band as well.
+
+   Source mode has no bullet or number span to hide, only the raw "- " text
+   in its formatting span, and with no marker widget standing in for the
+   bullet there (#49) that span is left as Obsidian lays it out: the flex
+   rule is Live Preview's alone. The settings tab's preview line carries
+   the live-preview class too. */
+.zotflow-lc-hide-bullets .cm-line.zotflow-lc-list-callout:not(.zotflow-lc-tag-callout) .list-bullet,
+.zotflow-lc-hide-bullets .cm-line.zotflow-lc-list-callout:not(.zotflow-lc-tag-callout) .list-number {
+  display: none;
+}
+
+.zotflow-lc-hide-bullets .is-live-preview .cm-line.zotflow-lc-list-callout:not(.zotflow-lc-tag-callout) .cm-formatting-list-ul {
+  display: inline-flex;
+}
+
+/* Reading view. Obsidian's bullet is a zero-width float, 0.8em into the
+   item's own margin, with the dot centered on it (`.markdown-rendered
+   .list-bullet`), and a number is the <li>'s own ::marker out there too,
+   which only list-style can take away. Taking either away frees no room,
+   so the marker mirrors the bullet instead: the same float at the same
+   offset, zero width, its content centered. That puts its center on the
+   dot's, and within a pixel of a number's, and leaves the item's text
+   where every plain item's is. The text starts with the space that
+   followed the callout character; at the start of a line it collapses.
+   Not on a task item, where the marker stays inline after the checkbox.
+
+   The bullet is a child of the item itself, and only that child goes: a
+   list nested in the item is inside it too, and its plain items keep their
+   bullets (#57), as their lines do in the editor. */
+.zotflow-lc-hide-bullets li.zotflow-lc-list-callout:not(.zotflow-lc-tag-callout) > .list-bullet {
+  display: none;
+}
+
+.zotflow-lc-hide-bullets li.zotflow-lc-list-callout:not(.zotflow-lc-tag-callout) {
+  list-style-type: none;
+}
+
+.zotflow-lc-hide-bullets li.zotflow-lc-list-callout:not(.task-list-item, .zotflow-lc-tag-callout) > .zotflow-lc-li-wrapper > .zotflow-lc-list-marker {
+  float: inline-start;
+  display: inline-flex;
+  justify-content: center;
+  width: 0;
+  margin-inline-start: -0.8em;
+}
+
+.zotflow-lc-li-wrapper {
+  z-index: 1;
+  position: relative;
+  display: block;
+}
+
+/* Obsidian pulls a task item's checkbox into the bullet column with a
+   direct-child rule (`ul > li.task-list-item > .task-list-item-checkbox`),
+   and the wrapper now sits between the two, which left a task callout's
+   checkbox at the text column, an em and a half to the right of every
+   other task's. The same margin from the wrapper's side. */
+li.task-list-item > .zotflow-lc-li-wrapper > .task-list-item-checkbox {
+  margin-inline-start: calc(var(--checkbox-size) * -1.5);
+}
+
+.zotflow-lc-li-wrapper::after {
+  z-index: -1;
+  position: absolute;
+  background-color: rgba(var(--zotflow-lc-callout-color), var(--zotflow-lc-bg-opacity-light));
+  top: calc(-1 * var(--zotflow-lc-bg-top-reading) + 1px);
+  right: calc(-1 * var(--zotflow-lc-bg-right-reading) + 1px);
+  bottom: calc(-1 * var(--zotflow-lc-bg-bottom-reading) + 1px);
+  left: calc(-1 * var(--zotflow-lc-bg-left-reading) + 1px);
+  content: "";
+  display: block;
+  border-radius: 4px;
+}
+
+.theme-dark .zotflow-lc-li-wrapper::after {
+  background-color: rgba(var(--zotflow-lc-callout-color), var(--zotflow-lc-bg-opacity-dark));
+}
+
+/* Highlights */
+
+/* Obsidian paints both <mark> and the editor's .cm-highlight span from
+   --text-highlight-bg, so overriding the variable on our element recolors
+   whichever of the two it is. */
+.zotflow-lc-highlight-callout {
+  --text-highlight-bg: rgba(
+    var(--zotflow-lc-callout-color),
+    var(--zotflow-lc-highlight-opacity-light)
+  );
+  background-color: var(--text-highlight-bg);
+}
+
+.theme-dark .zotflow-lc-highlight-callout {
+  --text-highlight-bg: rgba(
+    var(--zotflow-lc-callout-color),
+    var(--zotflow-lc-highlight-opacity-dark)
+  );
+}
+
+/* From 1.14, reading view paints the <mark> from --highlight-background
+   instead. The body sets that from --text-highlight-bg once, so the mark
+   inherits it already resolved to the default yellow (#61), and a colored
+   highlight (`==🔴text==`) sets it to its own color from
+   `mark[data-highlight]`. Resolving it from ours on the mark itself, a
+   class above that selector, keeps the callout's color either way. The
+   editor needs none of this: ours is the span that paints there, and
+   Obsidian's, colored or not, is made transparent inside it below. */
+.markdown-rendered mark.zotflow-lc-highlight-callout[data-callout] {
+  --highlight-background: var(--text-highlight-bg);
+}
+
+/* The text keeps the normal text color, the same as a list callout's text,
+   which the plugin never recolors. Obsidian paints highlighted text
+   --text-normal already, but a theme that wants dark text on its yellow
+   overrides that on the same elements (`.markdown-rendered mark` and the
+   editor's span.cm-highlight), and over the callout's faint band that
+   color read as a different thing from the list callout beside it. Set
+   where the text actually inherits it from: the <mark> itself in reading
+   view, and in the editor Obsidian's span, nested inside ours.
+
+   A theme's stylesheet comes after this one, so a tie in specificity goes
+   to the theme, and a theme that colors highlighted text per scheme does
+   it from `.theme-dark` or `.theme-light`, a class above Obsidian's own
+   rule. Matching the attribute the mark carries anyway puts these a class
+   above that in turn, without an !important. */
+.markdown-rendered mark.zotflow-lc-highlight-callout[data-callout] {
+  color: var(--text-normal);
+}
+
+/* CodeMirror nests Obsidian's own highlight span inside our mark (the mark
+   is an outer decoration, see highlightDecoration in extension.ts, which is
+   what keeps this a descendant selector rather than a `:has()`). Paint the
+   color once, on ours, rather than twice through a translucent background.
+   Obsidian's rule is `.cm-s-obsidian span.cm-highlight`, so this has to be
+   at least that specific or its yellow stays underneath every highlight. */
+.cm-s-obsidian .zotflow-lc-highlight-callout span.cm-highlight {
+  background-color: transparent;
+}
+
+.cm-s-obsidian .zotflow-lc-highlight-callout[data-callout] span.cm-highlight {
+  color: var(--text-normal);
+}
+
+/* Styled like the list marker, so a highlight's character reads as the
+   same callout as the list item's. The gap sits on the span rather than
+   the svg so the character and the icon are spaced from the text alike. */
+.zotflow-lc-highlight-marker {
+  font-family: var(--font-monospace);
+  font-weight: bold;
+  color: rgb(var(--zotflow-lc-callout-marker-color, var(--zotflow-lc-callout-color)));
+  pointer-events: none;
+  margin-right: 0.25em;
+}
+
+.zotflow-lc-highlight-marker > svg {
+  position: relative;
+  width: 1em;
+  height: 1em;
+  top: 0.125em;
+}
+
+/* In the editor the tinted band sits at z-index -1 so it slides under the
+   line's text. Neither preview container is a stacking context, so left
+   there the band paints behind the container's own background and is never
+   seen. Scoped to the container, not the settings row (.zotflow-lc-setting), because
+   the Add callout dialog builds the same preview outside any row -- scoped
+   to the row, its band stayed hidden and only the marker took the color. */
+.zotflow-lc-callout-container .zotflow-lc-list-bg {
+  background-color: transparent;
+  z-index: 0;
+}
+
+/* The preview is a single mocked-up list line, but it carries Obsidian's
+   .markdown-source-view classes so it picks up the editor's styling. Those
+   rules also make it flex and fill the available height, which would leave a
+   tall empty box under the line. */
+.zotflow-lc-callout-container .markdown-source-view {
+  display: block;
+  height: auto;
+  min-height: 0;
+}
+
+
+/* ----- ZotFlow Evo: the List Callouts settings page ----- */
+
+.zotflow-lc-setting .setting-item-description {
+    padding-top: 6px;
+}
+
+/* The name and preview take the room the controls leave, so every row's
+   band ends at the same place. */
+.zotflow-lc-setting .setting-item-info {
+    flex: 1 1 0;
+    min-width: 0;
+}
+
+.zotflow-lc-setting .setting-item-control {
+    flex: 0 0 auto;
+}
+
+/* One list line as the editor draws it, under the row's name. */
+.zotflow-lc-preview .zotflow-lc-callout-container {
+    padding: 0;
+    background-color: transparent;
+}
+
+.zotflow-lc-preview .markdown-source-view {
+    display: block;
+    height: auto;
+    min-height: 0;
+    color: var(--text-normal);
+    font-size: var(--font-ui-small);
+}
+
+.zotflow-lc-preview .zotflow-lc-preview-line {
+    position: relative;
+    padding-block: 2px;
+    padding-inline: 8px 8px;
+}
+
+.zotflow-lc-preview .zotflow-lc-preview-line .list-bullet {
+    color: var(--text-faint);
+}
+
+.zotflow-lc-syntax-input {
+    width: 11em;
+    font-family: var(--font-monospace);
+}
+
+.zotflow-lc-icon-button {
+    color: var(--text-normal);
+}
+
+.zotflow-lc-icon-suggestion {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.zotflow-lc-icon-suggestion-icon {
+    display: inline-flex;
+    color: var(--text-muted);
+}
+
+.zotflow-lc-icon-suggestion-icon svg {
+    width: 16px;
+    height: 16px;
 }

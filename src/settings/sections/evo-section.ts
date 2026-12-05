@@ -478,7 +478,7 @@ export class EvoSection {
                 items: [
                     {
                         name: "Tag for each colour",
-                        desc: "Source notes list annotations with a tag of their kind and colour (#hl/yellow, #ul/red, #note/…, #img/…, #ink/…), for List Callouts Improved's tag callouts and for search. The colour's part of the tag can be renamed here (letters, digits, - and _). Takes effect when the notes are next updated.",
+                        desc: "Source notes list annotations with a tag of their kind and colour (#ul/red, #note/…, #img/…, #ink/…), for search. Highlights and comments start with their syntax from Settings → List Callouts instead (#hl/yellow, #cm/yellow by default). The colour's part of a tag can be renamed here (letters, digits, - and _); new list callouts take the name. Takes effect when the notes are next updated.",
                     },
                     ...ANNOTATION_COLORS.map(
                         ({ name, hex }): SettingGroupItem<SettingKey> => ({

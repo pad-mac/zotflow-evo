@@ -13,11 +13,17 @@
  * - `before` and `after` are set per annotation colour, in one table for
  *   highlights and one for comments.
  *
+ * Beta.32: each starts with the list callout syntax of its kind and colour
+ * (settings, List Callouts) and is a list item: dropped inside one (a task
+ * too) it goes where it was dropped, anywhere else on a line of its own
+ * behind a bullet.
+ *
  * A drop with a modifier key held is left to the citation formats of
  * `citation-helper.ts`. See FORK.md.
  */
 import { services } from "services/services";
 import { takeDropPosition } from "ui/editor/drop-position";
+import { asListItems, calloutSyntax, withoutListMarker } from "utils/evo-list-callouts";
 
 import type { Editor } from "obsidian";
 import type { EvoDropAffixes } from "settings/types";
@@ -102,6 +108,7 @@ export function composeDrop(
     annotation: AnnotationJSON,
     reference: string,
     affixes: EvoDropAffixes,
+    syntax = "",
 ): string {
     const text = (annotation.text ?? "").trim();
     const comment = (annotation.comment ?? "").trim();
@@ -126,11 +133,12 @@ export function composeDrop(
     );
     const parts = [body];
     if (!placesReference && reference) parts.push(reference);
-    return (
-        fill(affixes.before) +
+    // The drop makes the list item itself: a marker in "before" would be a second one.
+    const line =
+        withoutListMarker(fill(affixes.before)) +
         parts.filter(Boolean).join(" ") +
-        fill(affixes.after)
-    );
+        fill(affixes.after);
+    return syntax && line ? `${syntax} ${line}` : line;
 }
 
 /**
@@ -173,7 +181,7 @@ async function renderReference(
 
 async function resolveReaderDrop(
     payload: ZotFlowCitationPayload,
-): Promise<string> {
+): Promise<string[]> {
     const source = payload.evoSource === "comment" ? "comment" : "highlight";
     const settings = services.settings;
     const table =
@@ -197,10 +205,11 @@ async function resolveReaderDrop(
                 annotation,
                 reference,
                 affixesForColor(table, annotation.color),
+                calloutSyntax(settings.evoListCallouts, source, annotation.color),
             ),
         );
     }
-    return lines.filter(Boolean).join("\n");
+    return lines.filter(Boolean);
 }
 
 /**
@@ -219,14 +228,17 @@ export function handleReaderDrop(
     const pos = takeDropPosition(evt, editor);
     const baselineDoc = editor.getValue();
     resolveReaderDrop(payload)
-        .then((text) => {
-            if (!text) return;
+        .then((items) => {
+            if (!items.length) return;
             // The reference rendered in the worker; if the note changed in
             // the meantime, insert where the cursor is now.
-            const at = editor.getValue() === baselineDoc ? pos : editor.getCursor();
+            const dropped = editor.getValue() === baselineDoc ? pos : editor.getCursor();
+            const placed = asListItems(editor.getLine(dropped.line), dropped.ch, items);
+            if (!placed.text) return;
+            const at = { line: dropped.line, ch: placed.ch };
             const offset = editor.posToOffset(at);
-            editor.replaceRange(text, at);
-            editor.setCursor(editor.offsetToPos(offset + text.length));
+            editor.replaceRange(placed.text, at);
+            editor.setCursor(editor.offsetToPos(offset + placed.end));
         })
         .catch((error) => {
             services.logService.error(

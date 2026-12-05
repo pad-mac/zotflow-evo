@@ -15,6 +15,8 @@ import {
     tagFor,
 } from "utils/evo-source-note";
 
+import { defaultListCallouts } from "utils/evo-list-callouts";
+
 import type { NoteAnnotation } from "utils/evo-source-note";
 
 const ann = (key: string, page: number, top: number, over: Partial<NoteAnnotation> = {}): NoteAnnotation => ({
@@ -69,6 +71,38 @@ describe("an annotation as a list item", () => {
         ]);
         expect(annotationItem(ann("C", 0, 1, { type: "image" }), { imageFolder: "img" })[0]).toBe("- #img/yellow ![[img/C.png]] · p. 1 ^C");
         expect(commentLines("", { tags: ["x"] })).toEqual(["\t- #x"]);
+    });
+});
+
+describe("the list callouts' syntax", () => {
+    it("a highlight starts with its syntax, its comment's first line with the comment's", () => {
+        const callouts = defaultListCallouts();
+        callouts.highlight.ff6666!.syntax = "#red-callout";
+        const lines = annotationItem(
+            ann("ANNOT003", 0, 500, { color: "#ff6666", comment: "Why.\n\nMore.", tags: ["x"] }),
+            { callouts },
+        );
+        expect(lines).toEqual([
+            "- #red-callout “text ANNOT003” · p. 1 ^ANNOT003",
+            "\t- #cm/red Why. #x",
+            "\t- More.",
+        ]);
+    });
+    it("a comment that is a list or a task: after its marker; an empty syntax: nothing", () => {
+        const callouts = defaultListCallouts();
+        expect(annotationItem(ann("A", 0, 1, { comment: "- [ ] check" }), { callouts })[1]).toBe("\t- [ ] #cm/yellow check");
+        callouts.highlight.ffd400!.syntax = "";
+        callouts.comment.ffd400!.syntax = "";
+        expect(annotationItem(ann("A", 0, 1, { comment: "why" }), { callouts })).toEqual([
+            "- “text A” · p. 1 ^A",
+            "\t- why",
+        ]);
+    });
+    it("other kinds keep their tag", () => {
+        const callouts = defaultListCallouts();
+        expect(annotationItem(ann("U", 0, 1, { type: "underline", color: "#5fb236" }), { callouts })[0]).toBe(
+            "- #ul/green “text U” · p. 1 ^U",
+        );
     });
 });
 

@@ -45,6 +45,7 @@ import { registerSourceNoteLinks } from "ui/evo-source-links";
 import { registerEvoApi } from "services/evo-api";
 import { registerEvoStrip } from "ui/evo-strip/follow";
 import { refreshEvoAutoSync, startEvoAutoSync } from "services/evo-auto-sync";
+import { recoverEvoKey } from "services/evo-key-recovery";
 import { startEvoSyncHealth } from "services/evo-sync-health";
 import { promptNoteGone } from "ui/modals/note-gone-modal";
 
@@ -74,6 +75,10 @@ import { NOTE_EDITOR_VIEW_TYPE, NoteEditorView } from "ui/note-editor/view";
 import { ZotFlowRegionDecorationExtension } from "ui/editor/zotflow-region-decoration-extension";
 import { CitationSuggest } from "ui/editor/citation-suggest";
 import { registerEvoFootnotes } from "ui/editor/evo-footnotes";
+import {
+    refreshListCallouts,
+    registerListCallouts,
+} from "ui/editor/list-callouts";
 import { fireAndForgetIn } from "utils/fire-and-forget";
 import { focusReaderLeaf } from "utils/reader-leaf-navigation";
 
@@ -208,6 +213,8 @@ export default class ZotFlow extends Plugin {
             );
             // ZotFlow Evo: a quiet sign for libraries that did not sync.
             startEvoSyncHealth(this);
+            // ZotFlow Evo: a key the keychain did not give at startup.
+            ff(recoverEvoKey(this), "Failed to read the API key again");
             // ZotFlow Evo: sync when Zotero changes and after changes made here.
             startEvoAutoSync(this, [
                 ZOTERO_READER_VIEW_TYPE,
@@ -230,6 +237,8 @@ export default class ZotFlow extends Plugin {
 
         // Register editor extensions
         const isDefaultLocked = () => this.settings.defaultEditableRegionLocked;
+        // ZotFlow Evo: list callouts for highlights and comments.
+        registerListCallouts(this);
         this.registerEditorExtension([ZotFlowEditableRegionExtension()]);
         this.registerEditorExtension([ZotFlowLockExtension(isDefaultLocked)]);
         // this.registerEditorExtension([ZotFlowCommentExtension()]);
@@ -721,6 +730,7 @@ export default class ZotFlow extends Plugin {
         services.updateSettings(this.settings);
         // ZotFlow Evo
         refreshEvoAutoSync();
+        refreshListCallouts();
         refreshConnector();
         services.viewStateService.setViewStates(this.viewStates);
         services.viewStateService.setCustomThemes(this.customThemes);
@@ -755,6 +765,7 @@ export default class ZotFlow extends Plugin {
         services.updateSettings(this.settings);
         // ZotFlow Evo: the API key or an automatic sync switch may have changed.
         refreshEvoAutoSync();
+        refreshListCallouts();
 
         this.applyEditableRegionMarkerVisibility();
     }

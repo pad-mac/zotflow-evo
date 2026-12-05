@@ -5,6 +5,7 @@ import { CitationSection } from "settings/sections/citation-section";
 import { CslSection } from "settings/sections/csl-section";
 import { EvoSection } from "settings/sections/evo-section";
 import { GeneralSection } from "settings/sections/general-section";
+import { ListCalloutsSection } from "settings/sections/list-callouts-section";
 import { SyncSection } from "settings/sections/sync-section";
 import { WebDavSection } from "settings/sections/webdav-section";
 import { DEFAULT_SETTINGS } from "settings/types";
@@ -83,6 +84,12 @@ export class ZotFlowSettingTab extends PluginSettingTab {
                     ),
                     ...dropTables,
                 ],
+            },
+            {
+                type: "page",
+                name: "List Callouts",
+                desc: "Highlights and comments in notes as coloured list callouts: syntax, icon and colour of each.",
+                items: new ListCalloutsSection(this.plugin).getDefinitions(),
             },
             {
                 type: "page",

@@ -16,6 +16,8 @@ import {
     readerLink,
 } from "ui/editor/evo-drop";
 
+import { defaultListCallouts } from "utils/evo-list-callouts";
+
 import type { Editor } from "obsidian";
 import type { EvoDropAffixes } from "settings/types";
 import type { AnnotationJSON } from "types/zotero-reader";
@@ -25,6 +27,7 @@ interface MockState {
     evoCommentDrop: Record<string, EvoDropAffixes>;
     evoHighlightDrop: Record<string, EvoDropAffixes>;
     evoDropLinkTemplate: string;
+    evoListCallouts: unknown;
     rendered: { libraryID: number; key: string; source: string; extra: Record<string, unknown> }[];
     renderRejects: boolean;
     notices: string[];
@@ -35,6 +38,7 @@ const state = vi.hoisted(() => ({
     evoCommentDrop: {},
     evoHighlightDrop: {},
     evoDropLinkTemplate: "TEMPLATE",
+    evoListCallouts: undefined,
     rendered: [],
     renderRejects: false,
     notices: [],
@@ -48,6 +52,7 @@ vi.mock("services/services", () => ({
                 evoCommentDrop: state.evoCommentDrop,
                 evoHighlightDrop: state.evoHighlightDrop,
                 evoDropLinkTemplate: state.evoDropLinkTemplate,
+                evoListCallouts: state.evoListCallouts,
             };
         },
         logService: { error: (m: string) => state.errors.push(m) },
@@ -91,20 +96,31 @@ function annotation(patch: Partial<AnnotationJSON> = {}): AnnotationJSON {
     } as AnnotationJSON;
 }
 
-/** An editor over a plain string, enough for the position calls the module makes. */
+/**
+ * An editor over a plain string, enough for the position calls the module
+ * makes. The cursor is kept as an offset; positions are lines and columns.
+ */
 function fakeEditor(initial = "", cursor = initial.length) {
     let doc = initial;
     let cur = cursor;
+    const posToOffset = (pos: { line: number; ch: number }) =>
+        doc.split("\n").slice(0, pos.line).reduce((n, l) => n + l.length + 1, 0) + pos.ch;
+    const offsetToPos = (offset: number) => {
+        const before = doc.slice(0, offset).split("\n");
+        return { line: before.length - 1, ch: before[before.length - 1]!.length };
+    };
     const editor = {
         getValue: () => doc,
-        getCursor: () => ({ line: 0, ch: cur }),
-        posToOffset: (pos: { ch: number }) => pos.ch,
-        offsetToPos: (offset: number) => ({ line: 0, ch: offset }),
-        replaceRange: (text: string, pos: { ch: number }) => {
-            doc = doc.slice(0, pos.ch) + text + doc.slice(pos.ch);
+        getLine: (line: number) => doc.split("\n")[line] ?? "",
+        getCursor: () => offsetToPos(cur),
+        posToOffset,
+        offsetToPos,
+        replaceRange: (text: string, pos: { line: number; ch: number }) => {
+            const at = posToOffset(pos);
+            doc = doc.slice(0, at) + text + doc.slice(at);
         },
-        setCursor: (pos: { ch: number }) => {
-            cur = pos.ch;
+        setCursor: (pos: { line: number; ch: number }) => {
+            cur = posToOffset(pos);
         },
     };
     return {
@@ -142,6 +158,7 @@ beforeEach(() => {
     state.evoCommentDrop = {};
     state.evoHighlightDrop = {};
     state.evoDropLinkTemplate = "TEMPLATE";
+    state.evoListCallouts = defaultListCallouts();
     state.rendered = [];
     state.renderRejects = false;
     state.notices = [];
@@ -193,14 +210,21 @@ describe("composeDrop", () => {
         );
     });
 
-    it("wraps either in the text set for the colour", () => {
+    it("wraps either in the text set for the colour, without a list marker (the drop makes the item)", () => {
         const affixes = { before: "- & ", after: " #idea" };
         expect(composeDrop("highlight", annotation(), "(ref)", affixes)).toBe(
-            "- & “the highlighted words” (ref) #idea",
+            "& “the highlighted words” (ref) #idea",
         );
         expect(composeDrop("comment", annotation(), "(ref)", affixes)).toBe(
-            "- & my comment (ref) #idea",
+            "& my comment (ref) #idea",
         );
+    });
+
+    it("starts with the list callout's syntax, when there is one", () => {
+        expect(composeDrop("highlight", annotation(), "(ref)", NONE, "#hl/yellow")).toBe(
+            "#hl/yellow “the highlighted words” (ref)",
+        );
+        expect(composeDrop("comment", annotation({ comment: "" }), "", NONE, "#cm/yellow")).toBe("");
     });
 
     it("leaves the reference to an affix that places it, or the bare link, itself", () => {
@@ -271,15 +295,41 @@ describe("handleReaderDrop", () => {
         }
     });
 
-    it("inserts a dropped highlight at the cursor and moves the cursor behind it", async () => {
+    it("inserts a dropped highlight into the list item it is dropped in, and moves the cursor behind it", async () => {
         state.evoHighlightDrop = { "#ffd400": { before: "> ", after: "" } };
         state.evoCommentDrop = { "#ffd400": { before: "WRONG TABLE ", after: "" } };
-        const e = fakeEditor("ab", 1);
+        const e = fakeEditor("- ab", 3);
         expect(handleReaderDrop(drop(), e.editor, payload({ evoSource: "highlight" }))).toBe(true);
+        await vi.waitFor(() => expect(e.doc).not.toBe("- ab"));
+        const inserted = "#hl/yellow > “the highlighted words” (ref p. 12)";
+        expect(e.doc).toBe("- a" + inserted + "b");
+        expect(e.cursor).toBe(3 + inserted.length);
+    });
+
+    it("into a task too, after its checkbox", async () => {
+        const e = fakeEditor("- [ ] ", 0);
+        handleReaderDrop(drop(), e.editor, payload({ evoSource: "highlight" }));
+        await vi.waitFor(() => expect(e.doc).not.toBe("- [ ] "));
+        expect(e.doc).toBe("- [ ] #hl/yellow “the highlighted words” (ref p. 12)");
+    });
+
+    it("outside a list, makes a list item on a line of its own", async () => {
+        const e = fakeEditor("ab", 1);
+        handleReaderDrop(drop(), e.editor, payload({ evoSource: "highlight" }));
         await vi.waitFor(() => expect(e.doc).not.toBe("ab"));
-        const inserted = "> “the highlighted words” (ref p. 12)";
-        expect(e.doc).toBe("a" + inserted + "b");
-        expect(e.cursor).toBe(1 + inserted.length);
+        const item = "- #hl/yellow “the highlighted words” (ref p. 12)";
+        expect(e.doc).toBe(`a\n${item}\nb`);
+        expect(e.cursor).toBe(`a\n${item}`.length);
+    });
+
+    it("writes no syntax for a colour whose syntax is empty", async () => {
+        const callouts = defaultListCallouts();
+        callouts.highlight.ffd400!.syntax = "";
+        state.evoListCallouts = callouts;
+        const e = fakeEditor("");
+        handleReaderDrop(drop(), e.editor, payload({ evoSource: "highlight" }));
+        await vi.waitFor(() => expect(e.doc).not.toBe(""));
+        expect(e.doc).toBe("- “the highlighted words” (ref p. 12)");
     });
 
     it("renders the reference with the item's key and the annotation's values", async () => {
@@ -326,7 +376,7 @@ describe("handleReaderDrop", () => {
             }),
         );
         await vi.waitFor(() => expect(e.doc).not.toBe(""));
-        expect(e.doc).toBe("my comment (ref p. 12)\n! second (ref p. 3)");
+        expect(e.doc).toBe("- #cm/yellow my comment (ref p. 12)\n- #cm/red ! second (ref p. 3)");
         expect(state.rendered).toHaveLength(2);
     });
 
@@ -334,7 +384,7 @@ describe("handleReaderDrop", () => {
         state.evoDropLinkTemplate = "   ";
         const e = fakeEditor("");
         handleReaderDrop(drop(), e.editor, payload({ evoSource: "highlight" }));
-        await vi.waitFor(() => expect(e.doc).toBe("“the highlighted words”"));
+        await vi.waitFor(() => expect(e.doc).toBe("- #hl/yellow “the highlighted words”"));
         expect(state.rendered).toHaveLength(0);
     });
 
@@ -343,7 +393,7 @@ describe("handleReaderDrop", () => {
         handleReaderDrop(drop(), e.editor, payload());
         e.type(" more ");
         await vi.waitFor(() => expect(e.doc).toContain("(ref"));
-        expect(e.doc).toBe("start more my comment (ref p. 12)");
+        expect(e.doc).toBe("start more \n- #cm/yellow my comment (ref p. 12)");
     });
 
     it("says so and inserts nothing when the template fails", async () => {

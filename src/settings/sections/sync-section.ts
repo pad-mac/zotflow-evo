@@ -1,7 +1,9 @@
 import { ButtonComponent, setIcon } from "obsidian";
 
 import { workerBridge } from "bridge";
+import { keyLooksLost } from "services/evo-key-recovery";
 import { services } from "services/services";
+import { forgetCredential } from "utils/credentials";
 import { errorMessage as describeError } from "utils/error";
 
 import type ZotFlow from "main";
@@ -41,6 +43,9 @@ export class SyncSection {
                         desc: this.createApiDescription(),
                         render: (setting) => {
                             this.ensureKeyInfoLoaded();
+                            // The description made with the definitions is
+                            // from before the check.
+                            setting.setDesc(this.createApiDescription());
                             const loading = !this.keyInfoLoaded;
                             setting.addText((text) => {
                                 text.setPlaceholder("Enter API Key")
@@ -92,6 +97,12 @@ export class SyncSection {
                                         this.plugin.settings.zoteroapikey = "";
                                         this.plugin.settings.librariesConfig =
                                             {};
+                                        // Cleared for good, even a key
+                                        // this session could not read.
+                                        forgetCredential(
+                                            this.plugin.app.secretStorage,
+                                            "zoteroapikey",
+                                        );
                                         if (oldKey) {
                                             await workerBridge.key.deleteKey(
                                                 oldKey,
@@ -185,6 +196,11 @@ export class SyncSection {
                     `Connected as ${this.keyInfo.username} (User ID: ${this.keyInfo.userID})`,
                 );
                 return;
+            }
+            if (keyLooksLost(this.plugin.settings)) {
+                fragment.appendText(
+                    "Your key could not be read from Obsidian's keychain. Enter it again; the library stays as it is. ",
+                );
             }
             fragment.appendText("Enter your Zotero API Key. Create one via ");
             fragment.createEl("a", {
