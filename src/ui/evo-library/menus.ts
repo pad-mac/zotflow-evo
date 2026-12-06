@@ -25,6 +25,7 @@ import {
 } from "ui/evo-library/parts";
 
 import { COLUMNS } from "utils/evo-library-model";
+import { ZOTERO_NOTE_ICON } from "ui/icons";
 
 import type { App, WorkspaceLeaf } from "obsidian";
 import type { SortSpec } from "utils/evo-library-model";
@@ -50,6 +51,16 @@ export function showItemMenu(
 ): void {
     const menu = new Menu();
     const regular = row.itemType !== "attachment" && row.itemType !== "note";
+    if (row.itemType === "note") {
+        menu.addItem((item) =>
+            item
+                .setTitle("Open in a tab")
+                .setIcon(ZOTERO_NOTE_ICON)
+                .onClick(() =>
+                    openItem(app, row.libraryID, row.key, row.itemType),
+                ),
+        );
+    }
     if (row.attachment || row.itemType === "attachment") {
         menu.addItem((item) =>
             item

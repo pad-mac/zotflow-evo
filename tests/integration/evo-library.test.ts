@@ -287,6 +287,51 @@ describe("EvoLibraryService edits", () => {
         expect((await service.collectionInfo(USER_ID, "TOP00001"))?.parentCollection).toBe("");
     });
 
+    test("the item pane: a note's date added and parent; an item's child notes", async () => {
+        await book("BOOK0001");
+        const note = (
+            key: string,
+            title: string,
+            over: Partial<AnyIDBZoteroItem> = {},
+        ) =>
+            seedItem({
+                libraryID: USER_ID,
+                key,
+                itemType: "note",
+                parentItem: "BOOK0001",
+                title,
+                raw: raw(key, {
+                    itemType: "note",
+                    parentItem: "BOOK0001",
+                    note: `<p>${title}</p>`,
+                    dateAdded: "2026-12-05T09:30:00Z",
+                }),
+                ...over,
+            } as Partial<AnyIDBZoteroItem> & {
+                libraryID: number;
+                key: string;
+            });
+        await note("NOTE0002", "Zeta");
+        await note("NOTE0001", "Alpha");
+        await note("NOTE0003", "Trashed", { trashed: 1 });
+
+        const item = (await service.itemDetails(USER_ID, "BOOK0001"))!;
+        expect(item.notes).toEqual([
+            { key: "NOTE0001", title: "Alpha" },
+            { key: "NOTE0002", title: "Zeta" },
+        ]);
+        expect(item.parent).toBeNull();
+
+        const child = (await service.itemDetails(USER_ID, "NOTE0001"))!;
+        expect(child.dateAdded).toBe("2026-12-05T09:30:00Z");
+        expect(child.parent).toEqual({
+            key: "BOOK0001",
+            title: "Book BOOK0001",
+            itemType: "book",
+        });
+        expect(child.notes).toEqual([]);
+    });
+
     test("the item pane names the item's collections", async () => {
         await book("BOOK0001", {}, { collections: ["SUB00001", "TOP00001", "GONE0001"] });
         const details = await service.itemDetails(USER_ID, "BOOK0001");

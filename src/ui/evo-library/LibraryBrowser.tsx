@@ -678,7 +678,9 @@ export function LibraryBrowser({
                     onSelect={sel.select}
                     onSelectAll={sel.selectAll}
                     onMove={sel.move}
-                    onOpen={(row) => openItem(app, row.libraryID, row.key)}
+                    onOpen={(row) =>
+                        openItem(app, row.libraryID, row.key, row.itemType)
+                    }
                     onMenu={(row, e) => {
                         if (!sel.selected.has(row.key))
                             sel.select(row, {

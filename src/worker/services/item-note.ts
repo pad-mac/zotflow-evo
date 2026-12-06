@@ -29,6 +29,17 @@ export type NoteSaveResult =
     | { status: "gone"; parentKey: string; parentExists: boolean };
 
 /**
+ * What the stored note holds, against an editor's text (`noteState`).
+ * `same`: the text converts to the stored note — nothing new to show.
+ * `changed`: the stored note says something else (`markdown`, meta line
+ * included). `gone`: as in `NoteSaveResult`.
+ */
+export type NoteState =
+    | { status: "same"; title: string }
+    | { status: "changed"; title: string; markdown: string }
+    | { status: "gone"; parentKey: string; parentExists: boolean };
+
+/**
  * CRUD service for Zotero **child note items** (the note items attached to
  * parent items inside a Zotero library).
  *
@@ -92,6 +103,36 @@ export class ItemNoteService {
             md = await zoteroToZotflowLinks(md, createDbNoteLinkResolver());
         }
         return md;
+    }
+
+    /**
+     * Whether the stored note still says what an editor shows (`shown`, the
+     * editor's text with its meta line): `same` when the text would be
+     * stored as the note is, or the note reads back as the text. So an
+     * editor is refreshed only when the note holds something its text does
+     * not — never for its own writes, and never to re-spell what the user
+     * typed (`-` bullets as `*`).
+     */
+    async noteState(
+        libraryID: number,
+        noteKey: string,
+        shown: string,
+        parentKeyHint = "",
+    ): Promise<NoteState> {
+        const item = await db.items.get([libraryID, noteKey]);
+        if (!item || item.itemType !== "note") {
+            return this.gone(libraryID, parentKeyHint);
+        }
+        const stored: string = item.raw.data.note ?? "";
+        if ((await this.noteHtml(shown, true)) === stored) {
+            return { status: "same", title: item.title };
+        }
+        // Written elsewhere (Zotero spells its HTML its own way): the same
+        // when it reads back as the editor's text.
+        const markdown = await this.getNoteAsMarkdown(libraryID, noteKey);
+        return markdown === shown
+            ? { status: "same", title: item.title }
+            : { status: "changed", title: item.title, markdown };
     }
 
     /**
@@ -386,7 +427,7 @@ export class ItemNoteService {
     private async gone(
         libraryID: number,
         parentKey: string,
-    ): Promise<NoteSaveResult> {
+    ): Promise<Extract<NoteSaveResult, { status: "gone" }>> {
         const parentExists =
             !!parentKey && !!(await db.items.get([libraryID, parentKey]));
         return { status: "gone", parentKey, parentExists };

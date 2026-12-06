@@ -36,6 +36,7 @@ import {
     ViewUpdate,
 } from "@codemirror/view";
 import type { KeyBinding } from "@codemirror/view";
+import type { Extension } from "@codemirror/state";
 
 import { around } from "monkey-around";
 
@@ -169,6 +170,8 @@ export interface MarkdownEditorProps {
     sourceMode?: boolean;
     showLineNumbers?: boolean;
     readableLineLength?: boolean;
+    /** More CodeMirror extensions, after the editor's own. */
+    extensions?: Extension[];
 
     onEnter: (
         editor: EmbeddableMarkdownEditor,
@@ -192,6 +195,7 @@ const defaultProperties: ResolvedMarkdownEditorProps = {
     sourceMode: false,
     showLineNumbers: false,
     readableLineLength: false,
+    extensions: [],
     cls: "",
     placeholder: "",
 
@@ -385,6 +389,7 @@ export class EmbeddableMarkdownEditor {
         if (this.options.placeholder) {
             extensions.push(placeholder(this.options.placeholder));
         }
+        extensions.push(...this.options.extensions);
 
         const closeOpenMenu = (): void => {
             if (document.querySelector("body > div.menu") !== null) {

@@ -48,7 +48,9 @@ import {
     interleaveOutline,
     placementOf,
 } from "utils/evo-outline-list";
-import { openAttachment } from "utils/viewer";
+import { openAttachment, openItemNoteInEditor } from "utils/viewer";
+import { ZoteroNote } from "ui/note-editor/ZoteroNote";
+import { ZOTERO_NOTE_ICON } from "ui/icons";
 
 import type { App, WorkspaceLeaf } from "obsidian";
 import type { CardAnnotation } from "ui/evo-library/parts";
@@ -260,6 +262,40 @@ export function ItemDetails({
             </div>
         );
     }
+    if (details.itemType === "note") {
+        // A note is shown as itself: where it is kept, when it was made,
+        // then its text to edit (the first line its title).
+        return (
+            <div className="zotflow-evo-details is-note">
+                <ZoteroNote
+                    key={`${details.libraryID}:${details.key}`}
+                    app={app}
+                    variant="pane"
+                    libraryID={details.libraryID}
+                    noteKey={details.key}
+                    meta={{
+                        collections: details.collections,
+                        dateAdded: details.dateAdded,
+                        parent: details.parent,
+                    }}
+                    onShowInCollection={(collectionKey) =>
+                        onShowInCollection?.(
+                            details.libraryID,
+                            collectionKey,
+                            details.key,
+                        )
+                    }
+                    onOpenInTab={() =>
+                        void openItemNoteInEditor(
+                            details.libraryID,
+                            details.key,
+                            app,
+                        )
+                    }
+                />
+            </div>
+        );
+    }
     const hasAuthors = details.authors.some((a) => a.trim());
     const openable = details.attachments.filter(
         (a) => a.kind === "pdf" || a.kind === "epub" || a.kind === "snapshot",
@@ -375,7 +411,9 @@ export function ItemDetails({
                         ))}
                     </div>
                 )}
-                {(details.attachments.length > 0 || regular) && (
+                {(details.attachments.length > 0 ||
+                    details.notes.length > 0 ||
+                    regular) && (
                     <div className="zotflow-evo-details-files">
                         {details.attachments.map((a) => (
                             <span
@@ -409,6 +447,28 @@ export function ItemDetails({
                                 />
                                 <span className="zotflow-evo-details-file-name">
                                     {a.title}
+                                </span>
+                            </span>
+                        ))}
+                        {details.notes.map((n) => (
+                            <span
+                                key={n.key}
+                                className="zotflow-evo-details-file is-note"
+                                title={`Note: ${n.title}`}
+                                onClick={() =>
+                                    void openItemNoteInEditor(
+                                        details.libraryID,
+                                        n.key,
+                                        app,
+                                    )
+                                }
+                            >
+                                <Icon
+                                    name={ZOTERO_NOTE_ICON}
+                                    fallback="sticky-note"
+                                />
+                                <span className="zotflow-evo-details-file-name">
+                                    {n.title}
                                 </span>
                             </span>
                         ))}

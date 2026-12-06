@@ -1,3 +1,6 @@
+/** A Zotero note (tab, chips): registered in `main.ts` (`addIcons`). */
+export const ZOTERO_NOTE_ICON = "zotflow-zotero-note";
+
 /**
  * Get the icon for a given attachment content type.
  * @param contentType The content type of the attachment.

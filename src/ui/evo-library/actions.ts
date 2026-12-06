@@ -14,7 +14,7 @@ import { openItemPrimaryAttachment } from "ui/tree-view/evo-browser";
 import { noteSearchTarget } from "ui/evo-library/attach-file";
 import { selectionLabel } from "ui/evo-library/selection";
 import { bookSearchUrl, plainTitle, readableLinkLabel } from "utils/evo-library-model";
-import { openAttachment } from "utils/viewer";
+import { openAttachment, openItemNoteInEditor } from "utils/viewer";
 import { zoteroLibraryPrefix, zoteroSelectItemUri } from "utils/zotero-uri";
 
 import type { App, WorkspaceLeaf } from "obsidian";
@@ -161,9 +161,21 @@ export async function openDetailsTab(app: App): Promise<void> {
     await workspace.revealLeaf(leaf);
 }
 
-/** Open what an item stands for: its PDF, else EPUB, else snapshot (see evo-browser.ts). */
-export function openItem(app: App, libraryID: number, key: string): void {
-    void openItemPrimaryAttachment(libraryID, key, app).catch((e: unknown) => {
+/**
+ * Open what an item stands for: a note in a tab of its own, anything else
+ * its PDF, else EPUB, else snapshot (see evo-browser.ts).
+ */
+export function openItem(
+    app: App,
+    libraryID: number,
+    key: string,
+    itemType?: string,
+): void {
+    const opening =
+        itemType === "note"
+            ? openItemNoteInEditor(libraryID, key, app)
+            : openItemPrimaryAttachment(libraryID, key, app);
+    void opening.catch((e: unknown) => {
         services.logService.error("Failed to open the item", "EvoLibrary", e);
     });
 }

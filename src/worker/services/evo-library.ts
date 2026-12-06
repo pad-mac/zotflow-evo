@@ -118,6 +118,12 @@ export interface EvoItemDetails {
     primaryKey: string | null;
     /** Annotations of the primary attachment, or of each candidate when there is none. */
     annotations: (AnnotationJSON & { attachmentKey: string })[];
+    /** When it was added to Zotero (ISO). */
+    dateAdded: string;
+    /** The item a child note or attachment belongs to. */
+    parent: { key: string; title: string; itemType: string } | null;
+    /** Its child notes, by title (empty without access to notes). */
+    notes: { key: string; title: string }[];
 }
 
 /** The annotations of a collection and the items they belong to. */
@@ -136,6 +142,15 @@ function creatorsOf(item: AnyIDBZoteroItem): CreatorFacts[] {
     const creators = (item.raw?.data as { creators?: unknown } | undefined)
         ?.creators;
     return Array.isArray(creators) ? (creators as CreatorFacts[]) : [];
+}
+
+/** A top-level data field that is a string ("" otherwise). */
+function textField(item: AnyIDBZoteroItem, name: string): string {
+    const data = item.raw?.data as object | undefined;
+    const value: unknown = data
+        ? (data as Record<string, unknown>)[name]
+        : undefined;
+    return typeof value === "string" ? value : "";
 }
 
 function field(item: AnyIDBZoteroItem, name: string): string {
@@ -1175,7 +1190,41 @@ export class EvoLibraryService {
             })),
             primaryKey: primary?.key ?? null,
             annotations,
+            dateAdded: textField(item, "dateAdded"),
+            parent: await this.parentOf(item),
+            notes: await this.childNotes(item),
         };
+    }
+
+    /** The item a child note or attachment belongs to. */
+    private async parentOf(
+        item: AnyIDBZoteroItem,
+    ): Promise<EvoItemDetails["parent"]> {
+        if (!item.parentItem) return null;
+        const parent = await db.items.get([item.libraryID, item.parentItem]);
+        if (!parent) return null;
+        return {
+            key: parent.key,
+            title: parent.title || field(parent, "title") || "Untitled",
+            itemType: parent.itemType,
+        };
+    }
+
+    /** A regular item's child notes, by title. */
+    private async childNotes(
+        item: AnyIDBZoteroItem,
+    ): Promise<EvoItemDetails["notes"]> {
+        if (item.itemType === "note" || item.itemType === "attachment") {
+            return [];
+        }
+        if (!(await this.library.hasNotesAccess(item.libraryID))) return [];
+        const notes = await db.items
+            .where(["libraryID", "parentItem", "itemType", "trashed"])
+            .equals([item.libraryID, item.key, "note", 0])
+            .toArray();
+        return notes
+            .map((n) => ({ key: n.key, title: n.title || "Untitled note" }))
+            .sort((a, b) => collator.compare(a.title, b.title));
     }
 
     /** One line about an item: its main creators (full names), year and title, for the note strip. */

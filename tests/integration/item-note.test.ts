@@ -96,6 +96,74 @@ async function seedNote(
     } as any);
 }
 
+describe("what an editor shows, against the stored note (noteState)", () => {
+    test("same: the editor's text converts to the stored note", async () => {
+        await seedNote("NOTEKEY1", "<p>Hello <strong>world</strong></p>");
+        const shown = await service.getNoteAsMarkdown(LIB, "NOTEKEY1");
+        expect(await service.noteState(LIB, "NOTEKEY1", shown)).toEqual({
+            status: "same",
+            title: "Item NOTEKEY1",
+        });
+    });
+
+    test("same for the user's own spelling of what was written", async () => {
+        await seedNote("NOTEKEY1", "<p>old</p>");
+        await service.updateNoteContent(LIB, "NOTEKEY1", "- one", "note-view");
+        // Reads back as `* one`: not something to show the user instead.
+        expect(await service.getNoteAsMarkdown(LIB, "NOTEKEY1")).not.toBe(
+            "- one",
+        );
+        expect((await service.noteState(LIB, "NOTEKEY1", "- one")).status).toBe(
+            "same",
+        );
+    });
+
+    test("same for a note written in Zotero, read back unchanged", async () => {
+        // Zotero's own spelling, which ZotFlow would store differently.
+        await seedNote("NOTEKEY1", "<ul><li><p>one</p></li></ul>");
+        const shown = await service.getNoteAsMarkdown(LIB, "NOTEKEY1");
+        expect((await service.noteState(LIB, "NOTEKEY1", shown)).status).toBe(
+            "same",
+        );
+    });
+
+    test("changed: the stored note says something else, given as markdown", async () => {
+        await seedNote("NOTEKEY1", "<p>From Zotero</p>");
+        expect(
+            await service.noteState(LIB, "NOTEKEY1", "Typed earlier"),
+        ).toEqual({
+            status: "changed",
+            title: "Item NOTEKEY1",
+            markdown: "From Zotero\n",
+        });
+    });
+
+    test("gone: the note no longer exists, with what is known of its parent", async () => {
+        await seedItem({ libraryID: LIB, key: "PARENT01" });
+        expect(
+            await service.noteState(LIB, "MISSING1", "text", "PARENT01"),
+        ).toEqual({
+            status: "gone",
+            parentKey: "PARENT01",
+            parentExists: true,
+        });
+    });
+
+    test("after its own write an editor finds the note the same", async () => {
+        await seedNote("NOTEKEY1", "<p>old</p>");
+        await service.updateNoteContent(
+            LIB,
+            "NOTEKEY1",
+            "# New title\n\n- a",
+            "note-view",
+        );
+        expect(
+            (await service.noteState(LIB, "NOTEKEY1", "# New title\n\n- a"))
+                .status,
+        ).toBe("same");
+    });
+});
+
 describe("reading a note", () => {
     test("converts the stored HTML to markdown", async () => {
         await seedNote("NOTEKEY1", "<p>Hello <strong>world</strong></p>");

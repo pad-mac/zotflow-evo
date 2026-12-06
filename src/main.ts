@@ -72,6 +72,7 @@ import {
     LocalReaderView,
 } from "ui/reader/local-view";
 import { NOTE_EDITOR_VIEW_TYPE, NoteEditorView } from "ui/note-editor/view";
+import { ZOTERO_NOTE_ICON } from "ui/icons";
 import { ZotFlowRegionDecorationExtension } from "ui/editor/zotflow-region-decoration-extension";
 import { CitationSuggest } from "ui/editor/citation-suggest";
 import { registerEvoFootnotes } from "ui/editor/evo-footnotes";
@@ -669,6 +670,12 @@ export default class ZotFlow extends Plugin {
             `
             <defs><mask maskUnits="userSpaceOnUse" id="a"><g style="display:inline"><path fill="#fff" d="M0 0h100v100H0z"/><circle cx="64.5" cy="68.25" r="28"/><path stroke="#000" stroke-width="26" stroke-linecap="round" style="stroke-width:40;stroke-dasharray:none" d="m70 70 30 30"/></g></mask></defs><path mask="url(#a)" style="fill:none;stroke:currentColor;stroke-width:8.33331;stroke-linecap:round;stroke-linejoin:round" d="M17.214 8.333H82.28l5.219 9.839L42.803 74.26h44.36v17.407H17.551L12.5 81.155l44.107-55.163H17.046Z"/><g transform="matrix(2.5 0 0 2.5 37 40.75)"><circle cx="11" cy="11" r="8" style="fill:none;stroke:currentColor;stroke-width:3.33;stroke-linecap:round;stroke-linejoin:round"/><path d="m21 21-4.34-4.34" style="fill:none;stroke:currentColor;stroke-width:3.33;stroke-linecap:round;stroke-linejoin:round"/></g>
             `,
+        );
+        // A Zotero note: Lucide's sticky note (as Obsidian bundles it) with
+        // Zotero's Z, on a 24×24 grid. Inherits --icon-stroke like Lucide.
+        addIcon(
+            ZOTERO_NOTE_ICON,
+            `<g transform="scale(4.1666667)" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 9a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 15 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2z"/><path d="M15 3v5a1 1 0 0 0 1 1h5"/><path d="M8 12h7l-7 6h7"/></g>`,
         );
         // Brand zf mark (micro outline), drawn on a 24×24 grid like Lucide.
         // No stroke-width here: it inherits the user's --icon-stroke.
