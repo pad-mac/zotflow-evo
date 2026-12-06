@@ -22,7 +22,7 @@ file's header comment, and it is worth being strict about which one applies:
 | --- | --- | --- |
 | **map** | Both sides have the construct; convert between them. | `<strong>` ↔ `**bold**` |
 | **preserve** | One side has no construct, but the other's spelling survives as inert content. Round-trips exactly. | `[[Note]]` is plain text to Zotero |
-| **degrade** | Neither representable nor preservable. Information is lost, deliberately and once. | a fence's `` ```python `` info string |
+| **degrade** | Neither representable nor preservable. Information is lost, deliberately and once. | a fence's info string when it holds a backtick (only possible after `~~~`) |
 
 A degradation must be *recorded*, never silent — see `OpaqueReason` in
 `model/nodes.ts` and the "Known gaps" section below. The distinction between
@@ -70,9 +70,11 @@ of collapsing to one.
 md string
   │
   ├─ matchLeadingNoteMeta                 strip `ZF_NOTE_META`, keep attrs
+  ├─ liftFrontmatter                      leading `---` block, note editor only (§7)
   ├─ processors.parseMarkdown             remark-parse + GFM (§6) + math
   │
   ├─ runTransformMdastOut(tree, ctx)      feature stage 1   mdast
+  ├─ (frontmatter block put back first, as a code block)
   ├─ processors.mdastToHast               feature stage 2   mdast → HAST
   │      remark-rehype, allowDangerousHtml
   ├─ runTransformHast(tree, ctx)          feature stage 2   HAST
@@ -130,7 +132,7 @@ md → html :  mdast ──→ HAST ──→ html string
 | `postSerializeHtml` | html string | last resort only |
 
 `FeatureContext` is everything a feature may vary on: `annotationImageFolder`,
-`strictLineBreaks`, `linkCitationSpans`.
+`strictLineBreaks`, `linkCitationSpans`, `frontmatter`.
 
 ### `PASS`
 
@@ -160,13 +162,14 @@ constraints that actually matter are documented there. Summarised:
 | `zotero-payloads` before `marks` | a span with both an annotation payload and a strike style must keep the payload |
 | `span-unwrap` last of the span claimants | it is the unconditional fallback |
 | `callout` before `obsidian-syntax` | both rewrite a paragraph's leading text node |
+| `frontmatter` after `code-block` | not load-bearing: a carried fence is never the frontmatter carrier; it is the order reasoned about |
 
 Current order:
 
 ```
 note-structure → citation-links → math → zotero-payloads → marks →
 span-unwrap → annotation-image → table → list → task-list →
-callout → obsidian-syntax → code-block → line-breaks → link
+callout → obsidian-syntax → code-block → frontmatter → line-breaks → link
 ```
 
 ---
@@ -239,6 +242,15 @@ visible, editable body text.
 
 The match is anchored at offset 0, which is what makes it safe — unlike the
 syntax passes, it cannot collide with document content.
+
+YAML frontmatter is lifted the same way, right after the marker, and for the
+same reason: it exists only at offset 0. Only when `FeatureContext.frontmatter`
+is on — the markdown is a whole note as the note editor shows it. In a source
+note the note is a region in the middle of a file, where Obsidian reads `---`
+as a rule; there the lines parse as they always did. The block goes to Zotero
+as the note's first code block (`<pre>---\n…\n---</pre>`) and only a first
+block of exactly that shape is read back as frontmatter. See
+`features/frontmatter.ts`.
 
 ---
 
@@ -351,10 +363,11 @@ spliced in**, and the failure is silent until something accumulates.
 | `annotation-image.ts` | extracted annotation PNGs | preserve (alt-text carrier) | `hastHandlers`, `stringifyHandlers`, `transformMdastOut` |
 | `table.ts` | GFM tables; styled tables; headerless tables | map / preserve | `hastHandlers`, `stringifyHandlers` |
 | `list.ts` | `<li>` repair, `<li>`/`<td>` span shaping | map | `hastHandlers`, `transformHast` |
-| `task-list.ts` | `- [x]` / `- [ ]` | preserve | `transformMdastIn`, `transformMdastOut` |
+| `task-list.ts` | `- [x]` / `- [ ]`; other statuses `- [/]`, `- [-]` … kept unescaped | preserve | `transformMdastIn`, `transformMdastOut` |
 | `callout.ts` | `> [!note]`, fold markers, nesting | preserve | `transformMdastIn` |
 | `obsidian-syntax.ts` | `[[…]]`, `![[…]]`, `[^1]`, `^[…]`, `#tag` | preserve | `transformMdastIn`, `stringifyHandlers` |
-| `code-block.ts` | fences and inline code | map (info string degraded) | `stringifyHandlers`, `transformHast` |
+| `code-block.ts` | fences and inline code; a fence's info string carried as its fence lines inside the block | map / preserve | `transformMdastIn`, `stringifyHandlers`, `transformMdastOut`, `transformHast` |
+| `frontmatter.ts` | leading `---` YAML block, as the note's first code block (note editor only) | preserve | `transformMdastIn`, `stringifyHandlers` |
 | `line-breaks.ts` | `<br>` ↔ newline, per `strictLineBreaks` | map | `hastHandlers`, `transformMdastOut` |
 | `link.ts` | literal autolinks, `&` in destinations, `rel` | map | `stringifyHandlers`, `postSerializeMd`, `transformHast` |
 
@@ -484,21 +497,24 @@ were simply written by hand.
 Kept honest by the matrix; run `npm run test:obsidian-syntax` for the current
 list.
 
-**Lost to Zotero's schema — nothing to fix here.**
+**Carried as syntax** (once lost to Zotero's schema). Zotero keeps any text
+verbatim, so what its schema cannot hold travels as the syntax that wrote it:
 
-| Gap | Detail |
-| --- | --- |
-| fence info string | `codeBlock` in Zotero's schema has attrs `dir` and `indent` only; `parseDOM` reads nothing else and `toDOM` emits `<pre style dir data-indent>`. Confirmed against `note-editor/src/core/schema/nodes.js` |
-| ` ```mermaid ` | same cause, visible consequence: without the tag Obsidian renders the source as a plain code block, not a diagram |
-| YAML frontmatter | `remark-frontmatter` is not composed in; a Zotero note has nowhere to store it and the vault note's own properties are handled outside the converter |
+| Syntax | Stored in Zotero as | Why not an attribute |
+| --- | --- | --- |
+| fence info string (```` ```python ````, ```` ```mermaid ````) | the fence lines inside the code block: `<pre>```mermaid\n…\n```</pre>` | `codeBlock` in Zotero's schema has attrs `dir` and `indent` only; `parseDOM` reads nothing else and `toDOM` emits `<pre style dir data-indent>`. Confirmed against `note-editor/src/core/schema/nodes.js`. A `<pre data-language>` survives storage but is dropped the moment the note is edited in Zotero's own editor |
+| YAML frontmatter (note editor only) | the note's first code block: `<pre>---\n…\n---</pre>` | a Zotero note has no properties |
+| `- [/]`, `- [?]` … Tasks-plugin statuses | text, as typed (always was); now read back unescaped | not tasks to GFM, which promotes only `[ ]`/`[x]` |
 
 `<pre class="math">` survives only because `math_display` is a *separate* node
 in Zotero's schema with `parseDOM: [{tag: 'pre.math'}]` — ProseMirror picks the
-more specific rule. Class does not survive on a bare `<pre>`. A
-`<pre data-language>` would survive storage (`data-*` is in the TinyMCE
-allowlist) but is dropped the moment the note is edited in Zotero's own editor,
-and Zotero's own markdown parser (`fence: { block: 'codeBlock' }`) loses the
-language too.
+more specific rule. Class does not survive on a bare `<pre>`.
+
+A carrier is read back only in the exact form it is written in (for a fence:
+the same fence on both ends, as wide as the content needs), so the round trip
+is a fixed point and a Zotero code block that merely contains another fence
+stays content. The trade-off: a code block typed in Zotero as exactly
+```` ```python ```` … ```` ``` ```` reads in Obsidian as a python fence.
 
 **Decided against.** These are preservable and were turned down, once, with
 reasons. They are listed apart from the bugs so a settled decision does not
@@ -506,7 +522,6 @@ read as outstanding work; the full reasoning lives in each matrix case.
 
 | Gap | Why not |
 | --- | --- |
-| `- [/]`, `- [?]` — Tasks-plugin statuses | Plugin syntax rather than Obsidian's own; nothing is destroyed (`\[/]` renders as `[/]`); and unlike the `#tag` exemption it cannot be derived from CommonMark — `[` is escaped everywhere because `[foo]` becomes a link if a definition exists anywhere in the document, which the serializer cannot see. The structurally correct repair, promoting the marker out of the text the way GFM does for `[x]`, needs a `listItem` handler that would shadow the unexported `listItemWithTaskListItem` |
 | unreferenced `[label]: url` | Deleted outright, and that is real loss — but a *referenced* definition is lossless (it becomes an inline link with the same target), and a mistyped label keeps its link text while orphaning a reference that was never a link in Obsidian either. That leaves only definitions parked for later. Supporting reference syntax properly would be worse: an unresolved `[text][ref]` reaches Zotero as plain text instead of a working `<a href>` |
 
 **Lost to the pipeline.**
@@ -523,6 +538,9 @@ mistaken for a bug:
   `<li><span>[x] text</span>`, matching what Zotero's own editor emits;
 - `![[…]]` is preserved instead of being expanded to `![](…)`. Notes already
   synced with `![](…)` stay that way.
+- a fence with an info string is stored with its fence lines inside the code
+  block (it used to lose the info string). A note edited before keeps its bare
+  code blocks; a fence typed or edited now keeps its language.
 
 ---
 

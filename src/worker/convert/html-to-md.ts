@@ -54,6 +54,12 @@ export interface Html2MdOptions {
      * Display-only — md2html strips them.
      */
     linkCitationSpans?: boolean;
+    /**
+     * The result is shown as a whole note (the note editor): a leading
+     * frontmatter carrier is read back as frontmatter (see
+     * `features/frontmatter.ts`). Off for a note shown in a source note.
+     */
+    frontmatter?: boolean;
 }
 
 function toContext(options?: Html2MdOptions): FeatureContext {
@@ -61,6 +67,7 @@ function toContext(options?: Html2MdOptions): FeatureContext {
         annotationImageFolder: options?.annotationImageFolder,
         strictLineBreaks: options?.strictLineBreaks ?? false,
         linkCitationSpans: options?.linkCitationSpans ?? false,
+        frontmatter: options?.frontmatter ?? false,
     };
 }
 

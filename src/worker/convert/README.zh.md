@@ -19,7 +19,7 @@ Obsidian 的 markdown 是 CommonMark 加 GFM 再加若干 Obsidian 专有形式�
 | --- | --- | --- |
 | **map（映射）** | 两边都有这个构造，做转换即可 | `<strong>` ↔ `**bold**` |
 | **preserve（保留）** | 一方没有这个构造，但另一方的写法能作为惰性内容存活。完整往返 | `[[Note]]` 对 Zotero 而言就是纯文本 |
-| **degrade（降级）** | 既不能表示也不能保留。信息丢失，且是刻意的、一次性的 | 围栏的 `` ```python `` info string |
+| **degrade（降级）** | 既不能表示也不能保留。信息丢失，且是刻意的、一次性的 | 含反引号的围栏 info string（只可能出现在 `~~~` 之后） |
 
 降级必须**被记录**，绝不能是静默的——见 `model/nodes.ts` 里的 `OpaqueReason` 和
 下面的「已知 gap」一节。
@@ -65,9 +65,11 @@ html 字符串
 md 字符串
   │
   ├─ matchLeadingNoteMeta                 剥掉 `ZF_NOTE_META`，留下属性
+  ├─ liftFrontmatter                      开头的 `---` 块，仅笔记编辑器（§7）
   ├─ processors.parseMarkdown             remark-parse + GFM（§6）+ math
   │
   ├─ runTransformMdastOut(tree, ctx)      feature 阶段 1   mdast
+  ├─ （frontmatter 块作为代码块放回最前）
   ├─ processors.mdastToHast               feature 阶段 2   mdast → HAST
   │      remark-rehype，allowDangerousHtml
   ├─ runTransformHast(tree, ctx)          feature 阶段 2   HAST
@@ -122,7 +124,7 @@ md → html :  mdast ──→ HAST ──→ html 字符串
 | `postSerializeHtml` | html 字符串 | 仅限最后手段 |
 
 `FeatureContext` 是 feature 可以据以变化的全部内容：`annotationImageFolder`、
-`strictLineBreaks`、`linkCitationSpans`。
+`strictLineBreaks`、`linkCitationSpans`、`frontmatter`。
 
 ### `PASS`
 
@@ -151,13 +153,14 @@ registry 在 `features/index.ts`。顺序是契约的一部分，真正重要的
 | `zotero-payloads` 在 `marks` 之前 | 同时带 annotation payload 和 strike 样式的 span 必须保住 payload |
 | `span-unwrap` 是 span 认领者中的最后一个 | 它是无条件兜底 |
 | `callout` 在 `obsidian-syntax` 之前 | 两者都改写段落的首个 text 节点 |
+| `frontmatter` 在 `code-block` 之后 | 不承重：被携带的围栏永远不是 frontmatter 的载体；这是推理时采用的顺序 |
 
 当前顺序：
 
 ```
 note-structure → citation-links → math → zotero-payloads → marks →
 span-unwrap → annotation-image → table → list → task-list →
-callout → obsidian-syntax → code-block → line-breaks → link
+callout → obsidian-syntax → code-block → frontmatter → line-breaks → link
 ```
 
 ---
@@ -222,6 +225,13 @@ Markdown 表达不了这个包装，所以 `html2md` 把该 div 的属性序列�
 
 匹配锚定在偏移量 0，这正是它安全的原因——不同于那些语法 pass，它不可能与文档内容
 发生冲突。
+
+YAML frontmatter 以同样的方式、紧接在标记之后被提取，理由也相同：它只存在于偏移量 0。
+仅当 `FeatureContext.frontmatter` 打开时——即这段 markdown 是笔记编辑器里显示的整篇
+笔记。在 source note 里，笔记只是文件中间的一个区域，Obsidian 在那里把 `---` 读作
+分隔线；那里这些行照旧解析。frontmatter 块以笔记的第一个代码块
+（`<pre>---\n…\n---</pre>`）存入 Zotero，只有形状完全一致的第一个块才会被读回为
+frontmatter。见 `features/frontmatter.ts`。
 
 ---
 
@@ -320,10 +330,11 @@ payload 被拼接进来的地方都会出错**，而且在某个东西累积起�
 | `annotation-image.ts` | 抽出的标注 PNG | preserve（以 alt 文本为载体） | `hastHandlers`、`stringifyHandlers`、`transformMdastOut` |
 | `table.ts` | GFM 表格；带样式的表格；无表头表格 | map / preserve | `hastHandlers`、`stringifyHandlers` |
 | `list.ts` | `<li>` 修复，`<li>`/`<td>` 的 span 塑形 | map | `hastHandlers`、`transformHast` |
-| `task-list.ts` | `- [x]` / `- [ ]` | preserve | `transformMdastIn`、`transformMdastOut` |
+| `task-list.ts` | `- [x]` / `- [ ]`；其他状态 `- [/]`、`- [-]` … 读回时不转义 | preserve | `transformMdastIn`、`transformMdastOut` |
 | `callout.ts` | `> [!note]`、折叠标记、嵌套 | preserve | `transformMdastIn` |
 | `obsidian-syntax.ts` | `[[…]]`、`![[…]]`、`[^1]`、`^[…]`、`#tag` | preserve | `transformMdastIn`、`stringifyHandlers` |
-| `code-block.ts` | 围栏与行内代码 | map（info string 降级） | `stringifyHandlers`、`transformHast` |
+| `code-block.ts` | 围栏与行内代码；围栏的 info string 以围栏行的形式放进代码块里携带 | map / preserve | `transformMdastIn`、`stringifyHandlers`、`transformMdastOut`、`transformHast` |
+| `frontmatter.ts` | 开头的 `---` YAML 块，存为笔记的第一个代码块（仅笔记编辑器） | preserve | `transformMdastIn`、`stringifyHandlers` |
 | `line-breaks.ts` | `<br>` ↔ 换行，取决于 `strictLineBreaks` | map | `hastHandlers`、`transformMdastOut` |
 | `link.ts` | 字面 autolink、destination 中的 `&`、`rel` | map | `stringifyHandlers`、`postSerializeMd`、`transformHast` |
 
@@ -438,26 +449,29 @@ md harness 断言的是 `g(f(g(f(x)))) == g(f(x))`，而不是 `f(g(f(x))) == f(
 
 由矩阵负责保持诚实；运行 `npm run test:obsidian-syntax` 查看当前列表。
 
-**受限于 Zotero 的 schema——这里无事可做。**
+**以语法形式携带**（曾受限于 Zotero 的 schema）。Zotero 会逐字保存任何文本，所以
+它的 schema 装不下的东西，就以写出它的那段语法本身来传递：
 
-| Gap | 细节 |
-| --- | --- |
-| 围栏 info string | Zotero schema 里的 `codeBlock` 只有 `dir` 和 `indent` 两个 attr；`parseDOM` 不读别的，`toDOM` 发出 `<pre style dir data-indent>`。已对照 `note-editor/src/core/schema/nodes.js` 确认 |
-| ` ```mermaid ` | 同一成因，但后果可见：丢了标签后 Obsidian 会把源码渲染成普通代码块，而不是图表 |
-| YAML frontmatter | 没有组合 `remark-frontmatter`；Zotero 笔记无处存放它，而 vault 笔记自身的 properties 在转换器之外处理 |
+| 语法 | 在 Zotero 里存为 | 为什么不用属性 |
+| --- | --- | --- |
+| 围栏 info string（```` ```python ````、```` ```mermaid ````） | 代码块里的围栏行：`<pre>```mermaid\n…\n```</pre>` | Zotero schema 里的 `codeBlock` 只有 `dir` 和 `indent` 两个 attr；`parseDOM` 不读别的，`toDOM` 发出 `<pre style dir data-indent>`。已对照 `note-editor/src/core/schema/nodes.js` 确认。`<pre data-language>` 能挺过存储，但只要笔记在 Zotero 自己的编辑器里被编辑就会丢失 |
+| YAML frontmatter（仅笔记编辑器） | 笔记的第一个代码块：`<pre>---\n…\n---</pre>` | Zotero 笔记没有 properties |
+| `- [/]`、`- [?]` … Tasks 插件状态 | 原样的文本（一直如此）；现在读回时不再转义 | 对 GFM 而言不是任务，GFM 只提升 `[ ]`/`[x]` |
 
 `<pre class="math">` 能存活，**仅仅**是因为 `math_display` 在 Zotero schema 里是
 一个**独立节点**，其 `parseDOM: [{tag: 'pre.math'}]`——ProseMirror 会选更具体的
-规则。裸 `<pre>` 上的 class 不会存活。`<pre data-language>` 能挺过存储（`data-*`
-在 TinyMCE 白名单里），但只要笔记在 Zotero 自己的编辑器里被编辑就会丢失，而且
-Zotero 自己的 markdown 解析器（`fence: { block: 'codeBlock' }`）同样会丢掉语言。
+规则。裸 `<pre>` 上的 class 不会存活。
+
+载体只有在与写入时完全相同的形状下才会被读回（对围栏而言：两端是同一个围栏，宽度
+恰好是内容所需），所以往返是不动点，而一个只是**包含**另一种围栏的 Zotero 代码块
+仍然是内容。代价是：在 Zotero 里恰好写成 ```` ```python ```` … ```` ``` ```` 的
+代码块，在 Obsidian 里会读成一个 python 围栏。
 
 **主动决定不做。** 这些是能保住的，但经过权衡后决定不做。它们和 bug 分开列，
 免得一个已经拍板的决定被读成待办工作；完整理由写在对应的矩阵用例里。
 
 | Gap | 为什么不做 |
 | --- | --- |
-| `- [/]`、`- [?]` —— Tasks 插件状态 | 是插件语法而非 Obsidian 自身语法；不销毁内容（`\[/]` 渲染成 `[/]`）；而且不同于 `#tag`，这个豁免**无法从 CommonMark 推导**——`[` 到处都要转义，因为 `[foo]` 会不会变成链接取决于文档别处有没有定义，而序列化器看不到那里。结构上正确的修法（像 GFM 处理 `[x]` 那样把标记从文本里提升出去）需要注册 `listItem` handler，那会顶掉未导出的 `listItemWithTaskListItem` |
 | 未被引用的 `[label]: url` | 直接删除，确实是真丢失——但**被引用**的定义是无损的（变成同目标的行内链接），而标签打错时链接文字仍在，被孤立的那个引用**在 Obsidian 里本来也不是链接**。于是只剩「故意囤着留以后用」这一种。真正支持引用语法只会更糟：未解析的 `[text][ref]` 到 Zotero 会变成纯文本，而不是能点的 `<a href>` |
 
 **受限于流水线。**
@@ -472,7 +486,9 @@ Zotero 自己的 markdown 解析器（`fence: { block: 'codeBlock' }`）同样�
 - task marker 从 `<li>[x] <span>text</span>` 改为 `<li><span>[x] text</span>`，
   与 Zotero 自家编辑器的输出一致；
 - `![[…]]` 现在被保留，而不再展开为 `![](…)`。已经同步成 `![](…)` 的旧笔记
-  维持原样。
+  维持原样；
+- 带 info string 的围栏现在连同围栏行一起存进代码块（以前会丢掉 info string）。
+  之前编辑过的笔记保留它们的裸代码块；现在输入或编辑的围栏会保住语言。
 
 ---
 

@@ -20,6 +20,7 @@ import { taskListFeature } from "./task-list";
 import { calloutFeature } from "./callout";
 import { obsidianSyntaxFeature } from "./obsidian-syntax";
 import { codeBlockFeature } from "./code-block";
+import { frontmatterFeature } from "./frontmatter";
 import { lineBreaksFeature } from "./line-breaks";
 import { linkFeature } from "./link";
 import { PASS } from "./types";
@@ -52,6 +53,9 @@ import type {
  *    still starts with `[!`. Splitting a wikilink out of it first would leave
  *    the marker in place, so the order is not load-bearing today — but it is
  *    the order the two were reasoned about, and the cheaper one to keep true.
+ *  - `frontmatter` after `code-block`: it reads the first code block as it
+ *    came from Zotero, and a carried fence (````` ```lang `````) is never its
+ *    carrier, so either order works; after is the one reasoned about.
  */
 export const FEATURES: readonly SyntaxFeature[] = [
     noteStructureFeature,
@@ -67,6 +71,7 @@ export const FEATURES: readonly SyntaxFeature[] = [
     calloutFeature,
     obsidianSyntaxFeature,
     codeBlockFeature,
+    frontmatterFeature,
     lineBreaksFeature,
     linkFeature,
 ];

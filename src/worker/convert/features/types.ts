@@ -48,6 +48,12 @@ export interface FeatureContext {
      * Display-only: the outbound direction strips them unconditionally.
      */
     linkCitationSpans: boolean;
+    /**
+     * The markdown is a whole note as Obsidian shows it (the note editor),
+     * so leading `---` lines are frontmatter (see `frontmatter.ts`). Off for
+     * a note shown inside a source note, where they are a rule.
+     */
+    frontmatter: boolean;
 }
 
 /**

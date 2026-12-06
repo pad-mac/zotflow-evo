@@ -736,29 +736,19 @@ group("Tasks", [
 - [!] important
 - [-] cancelled
 - [>] deferred`,
-        expect: "broken",
-        gap: "wont-fix",
+        expect: "canonical",
         mustKeep: ["[/] in progress", "[?] question", "[!] important", "[-] cancelled", "[>] deferred"],
         mustNotHave: ["\\[/]", "\\[?]", "\\[!]", "\\[-]", "\\[>]"],
         note:
-            "Community-plugin statuses, escaped to `\\[/]`, which the Tasks " +
-            "plugin no longer recognizes. Decided against, for three reasons " +
-            "rather than rarity — these are used. (1) It is plugin syntax, " +
-            "not Obsidian's own. (2) Nothing is destroyed: `\\[/]` renders as " +
-            "`[/]`, so it stays visible and editable. (3) The exemption could " +
-            "not be derived from CommonMark the way the `#tag` one was — `[` " +
-            "is escaped everywhere, mid-line included, because `[foo]` " +
-            "becomes a link if a definition exists anywhere in the document, " +
-            "which the serializer cannot see. The only available argument is " +
-            "that definitions cannot survive this pipeline at all, which is a " +
-            "property of the pipeline rather than of the grammar, and would " +
-            "quietly stop holding if definitions were ever supported. " +
-            "The structurally correct repair — promote the marker out of the " +
-            "text the way GFM does for `[x]` — is blocked separately: it needs " +
-            "a `listItem` stringify handler, which would shadow " +
-            "`listItemWithTaskListItem`, and that function is not exported. " +
-            "Also note this case passed until `mustNotHave` was added, since " +
-            "`\\[/] in progress` still contains `[/] in progress`.",
+            "Community-plugin statuses (Tasks plugin, themes). GFM promotes " +
+            "only `[ ]`, `[x]`, `[X]`, so these stay text both ways and Zotero " +
+            "keeps them verbatim. Read back, the marker at the head of a list " +
+            "item is kept unescaped (task-list.ts, `obsidianRaw`) — escaped, " +
+            "`\\[/]` no longer reads as a status. Only the bullet " +
+            "canonicalizes (`-` → `*`). Earlier decided against (the marker " +
+            "could be a link label if a `[/]: url` definition existed); the " +
+            "note editor needs every syntax to come back as typed, and a " +
+            "definition for a one-character label is not a real case.",
     },
     {
         id: "task-custom-status-mixed",
@@ -768,11 +758,10 @@ group("Tasks", [
 - [ ] todo
 - [/] in progress
 - [?] question`,
-        expect: "broken",
-        gap: "wont-fix",
+        expect: "canonical",
         mustKeep: ["[/] in progress", "[?] question"],
         mustNotHave: ["\\[/]", "\\[?]"],
-        note: "Why `[x]` lives where `[/]` dies, in one case. GFM's tokenizer recognizes only `[ ]`, `[x]`, `[X]` and promotes those out of the text into `listItem.checked`; the handler then rebuilds the marker itself, so it never passes through `safe()`. `[/]` is never promoted, stays text, and is escaped like any other bracket. See task-custom-status for the decision.",
+        note: "Why `[x]` and `[/]` take different paths, in one case. GFM's tokenizer recognizes only `[ ]`, `[x]`, `[X]` and promotes those out of the text into `listItem.checked`; `[/]` stays text and is kept unescaped by task-list.ts. See task-custom-status.",
     },
     {
         id: "task-with-wikilink",
@@ -1120,19 +1109,18 @@ Subtitle
         name: "Fenced code block",
         syntax: "```lang",
         md: "```js\nfunction f(arg) {\n  return arg;\n}\n```",
-        expect: "broken",
-        gap: "by-design",
+        expect: "verbatim",
         mustKeep: ["```js", "function f(arg)"],
-        note: "The fence body survives exactly; the `js` info string does not. Zotero's `codeBlock` schema has no language attribute, so there is nowhere to put it (see features/code-block.ts).",
+        note: "Zotero's `codeBlock` schema has no language attribute, so the info string travels as syntax: the fence lines are stored inside the block (`<pre>```js …```</pre>`) and read back from there (see features/code-block.ts).",
     },
     {
         id: "code-fence-syntax",
         name: "Markdown syntax inside a fence",
         syntax: "``` [[a]] [^1]",
         md: "```markdown\n[[wikilink]]\n[^1]: footnote\n- [x] task\n![[embed]]\n> [!note]\n```",
-        expect: "canonical",
-        mustKeep: ["[[wikilink]]", "[^1]: footnote", "- [x] task", "![[embed]]", "> [!note]"],
-        note: "The headline regression case. Whole-string regexes used to rewrite every one of these inside the fence and the damage was written back to Zotero. All five must survive byte-for-byte; only the `markdown` info string is lost (see code-fence).",
+        expect: "verbatim",
+        mustKeep: ["```markdown", "[[wikilink]]", "[^1]: footnote", "- [x] task", "![[embed]]", "> [!note]"],
+        note: "The headline regression case. Whole-string regexes used to rewrite every one of these inside the fence and the damage was written back to Zotero. All five must survive byte-for-byte, and so does the `markdown` info string (see code-fence).",
     },
     {
         id: "code-fence-nested",
@@ -1158,10 +1146,54 @@ Subtitle
         name: "Mermaid diagram",
         syntax: "```mermaid",
         md: "```mermaid\ngraph TD\nA --> B\n```",
-        expect: "broken",
-        gap: "by-design",
+        expect: "verbatim",
         mustKeep: ["```mermaid", "A --> B"],
-        note: "Same info-string loss as code-fence, but with a visible consequence: without the `mermaid` tag Obsidian renders the diagram source as a plain code block instead of a diagram.",
+        note: "Carried like code-fence. It matters most here: without the `mermaid` tag Obsidian would render the diagram source as a plain code block instead of a diagram. In Zotero the block shows the fence.",
+    },
+    {
+        id: "code-fence-meta",
+        name: "Fence with info string and meta",
+        syntax: "```py title=x",
+        md: '```python title="a.py"\nprint(1)\n```',
+        expect: "verbatim",
+        mustKeep: ['```python title="a.py"', "print(1)"],
+        note: "The whole info string travels, not only the language: remark splits it into `lang` and `meta`, the carrier joins them again.",
+    },
+    {
+        id: "code-fence-lang-nested",
+        name: "Fence with info string holding a fence",
+        syntax: "````md ``` ````",
+        md: "````md\n```\ncd ~/Desktop\n```\n````",
+        expect: "verbatim",
+        mustKeep: ["````md", "```\ncd ~/Desktop\n```"],
+        note: "The carrier's fence is widened past the inner one exactly as the stringifier widens it, so reading it back finds the outer fence, not the inner.",
+    },
+    {
+        id: "code-fence-tilde-lang",
+        name: "Tilde fence with info string",
+        syntax: "~~~lang",
+        md: "~~~python\nx = 1\n~~~",
+        expect: "canonical",
+        mustKeep: ["```python", "x = 1"],
+        note: "Canonicalizes to a backtick fence, which is the only fence the carrier writes.",
+    },
+    {
+        id: "zotero-pre-fence",
+        name: "Zotero code block holding a fence",
+        syntax: "<pre>```py",
+        html: "<pre>```python\nprint(1)\n```</pre>",
+        expect: "verbatim",
+        mustKeep: ["<pre>```python\nprint(1)\n```</pre>"],
+        note: "Written in Zotero exactly as the carrier: read as that fence in Obsidian, and stored back unchanged.",
+    },
+    {
+        id: "zotero-pre-fence-odd",
+        name: "Zotero code block holding a wider fence",
+        syntax: "<pre>````py",
+        html: "<pre>````python\nprint(1)\n````</pre>",
+        expect: "verbatim",
+        mustKeep: ["<pre>````python\nprint(1)\n````</pre>"],
+        note: "Adversarial: a fence wider than its content needs is not what the carrier writes, so it stays the block's content. Reading it as a fence would store it back as ```` ```python ````, changing the note on the first save.",
     },
     {
         id: "hr",
@@ -1400,10 +1432,26 @@ tags: [a, b]
 ---
 
 Body text.`,
-        expect: "broken",
-        gap: "by-design",
+        expect: "verbatim",
         mustKeep: ["---\ntitle: My note"],
-        note: "remark-frontmatter is not composed in, so the block parses as a thematic break plus a paragraph. A Zotero note has nowhere to store frontmatter and ZotFlow handles the vault note's own properties outside the converter, so this is a deliberate non-goal rather than an oversight — recorded here because a hand-edited note body can still contain it.",
+        note: "A Zotero note has nowhere to store frontmatter, so it travels as syntax: the note's first code block holds the lines as typed (features/frontmatter.ts). Only in the note editor's context (`frontmatter: true`, which this harness passes); inside a source note the same lines are a rule, and the carrier stays a code block.",
+    },
+    {
+        id: "frontmatter-not-first",
+        name: "Frontmatter-shaped block, not first",
+        syntax: "<p> <pre>---",
+        html: "<p>Intro</p><pre>---\na: b\n---</pre>",
+        expect: "canonical",
+        mustKeep: ["<pre>---\na: b\n---</pre>"],
+        note: "Adversarial: only the note's first block can be frontmatter. Further down, the same lines stay a code block. (Canonical only for the line break the stringifier puts between blocks.)",
+    },
+    {
+        id: "frontmatter-empty",
+        name: "Empty frontmatter",
+        syntax: "---\n---",
+        md: "---\n---\n\nBody.",
+        expect: "verbatim",
+        mustKeep: ["---\n---\n\nBody."],
     },
     {
         id: "emoji",
@@ -2250,7 +2298,11 @@ interface Result {
 }
 
 async function runCase(c: Case, strictLineBreaks: boolean): Promise<Result> {
-    const opts = { strictLineBreaks };
+    // The note editor's context: the whole note as Obsidian shows it, so a
+    // leading `---` block is frontmatter (features/frontmatter.ts). Off, the
+    // only difference is that block; tests/unit/convert-carriers.test.ts
+    // covers a source note's region.
+    const opts = { strictLineBreaks, frontmatter: true };
     const { text, from } = sourceOf(c);
 
     // One round trip, in whichever direction the case declares. `there` and

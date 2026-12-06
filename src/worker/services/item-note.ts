@@ -79,6 +79,9 @@ export class ItemNoteService {
             // Always on: display-only anchors, unconditionally stripped
             // on save — there is no risk for a setting to guard.
             linkCitationSpans: true,
+            // Shown as a whole note (the note editor), where leading `---`
+            // lines are frontmatter.
+            frontmatter: true,
         });
 
         // Display native zotero:// links as ZotFlow links. Markdown-side on
@@ -185,11 +188,16 @@ export class ItemNoteService {
         return key;
     }
 
-    /** Markdown from the editor → the note HTML stored in Zotero. */
-    private async noteHtml(content: string): Promise<string> {
+    /**
+     * Markdown from the editor → the note HTML stored in Zotero.
+     * `wholeNote`: the text is a whole note as the note editor shows it, so
+     * leading `---` lines are frontmatter; a source note's region is not.
+     */
+    private async noteHtml(content: string, wholeNote: boolean): Promise<string> {
         const vaultConfig = await this.parentHost.getVaultConfig();
         let html = await this.convertService.md2html(content, {
             strictLineBreaks: vaultConfig.strictLineBreaks,
+            frontmatter: wholeNote,
         });
         // Canonical storage keeps native zotero:// links so the note
         // navigates with Zotero's reader after sync.
@@ -222,7 +230,8 @@ export class ItemNoteService {
         const key = await this.createNote(
             libraryID,
             usable ? parentKey : "",
-            await this.noteHtml(content),
+            // Most often the note editor's text, a whole note.
+            await this.noteHtml(content, true),
             library,
         );
         this.parentHost.log(
@@ -299,7 +308,10 @@ export class ItemNoteService {
             return this.gone(libraryID, parentKeyHint);
         }
 
-        const noteHtmlContent = await this.noteHtml(content);
+        const noteHtmlContent = await this.noteHtml(
+            content,
+            origin === "note-view",
+        );
 
         // Nothing changed (an edit typed and undone, a flush of text already
         // written): no write, so the note is not marked for upload again.

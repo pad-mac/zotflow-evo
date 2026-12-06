@@ -23,6 +23,7 @@
  */
 
 import { matchLeadingNoteMeta } from "utils/note-meta";
+import { frontmatterBlock, liftFrontmatter } from "./features/frontmatter";
 import {
     runTransformMdastOut,
     runTransformHast,
@@ -44,11 +45,18 @@ export interface ConvertOptions {
      * — matching Obsidian with "Strict line breaks" turned off.
      */
     strictLineBreaks?: boolean;
+    /**
+     * The markdown is a whole note as Obsidian shows it (the note editor):
+     * leading `---` lines are frontmatter, kept as syntax (see
+     * `features/frontmatter.ts`). Off for a note's region in a source note.
+     */
+    frontmatter?: boolean;
 }
 
 function toContext(options?: ConvertOptions): FeatureContext {
     return {
         strictLineBreaks: options?.strictLineBreaks ?? true,
+        frontmatter: options?.frontmatter ?? false,
         // Outbound never derives display links; the citation-links feature
         // strips any that came in unconditionally.
         linkCitationSpans: false,
@@ -85,8 +93,13 @@ export async function md2htmlWithProcessors(
         md = md.slice(metaMatch.raw.length);
     }
 
+    // Frontmatter, too, exists only at offset 0 (see features/frontmatter).
+    let yaml: string | null = null;
+    if (ctx.frontmatter) ({ yaml, rest: md } = liftFrontmatter(md));
+
     const mdast = processors.parseMarkdown(md);
     runTransformMdastOut(mdast, ctx);
+    if (yaml !== null) mdast.children.unshift(frontmatterBlock(yaml));
 
     const hast = await processors.mdastToHast(mdast);
     runTransformHast(hast, ctx);

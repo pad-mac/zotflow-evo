@@ -6,6 +6,11 @@
  * **preserve** the marker as ordinary text, which Zotero keeps verbatim and
  * Obsidian re-recognizes as a task list.
  *
+ * Other statuses (`- [/]`, `- [?]`, `- [-]` …, used by the Tasks plugin and
+ * many themes) are not tasks to GFM and stay text both ways — **preserved**.
+ * Read back, their marker is kept unescaped (`obsidianRaw`), or it would
+ * return as `\[/]`, which no longer reads as a status.
+ *
  * Both directions are pure mdast transforms. micromark has already resolved
  * block structure by then, so a `- [x]` line inside a fenced code block is a
  * `code` node and is never visited — the whole-string regex this replaced
@@ -14,11 +19,20 @@
 
 import { visit } from "unist-util-visit";
 
+import { obsidianRaw } from "../model/nodes";
+
 import type { Paragraph, Root as MRoot, Text } from "mdast";
 import type { SyntaxFeature } from "./types";
 
 /** Literal marker at the head of a list item, as stored in Zotero. */
 const TASK_PREFIX_RE = /^\[([ xX])\]\s+/;
+
+/**
+ * Any other one-character status at the head of a list item. Not `[`, `]`
+ * or `\\` (they would change what the brackets enclose) and not
+ * whitespace (`[ ]` is a task).
+ */
+const STATUS_PREFIX_RE = /^\[[^\s[\]\\]\](?=\s|$)/;
 
 function text(value: string): Text {
     return { type: "text", value };
@@ -50,7 +64,13 @@ export const taskListFeature: SyntaxFeature = {
             if (firstText?.type !== "text") return;
 
             const m = TASK_PREFIX_RE.exec(firstText.value);
-            if (!m) return;
+            if (!m) {
+                const status = STATUS_PREFIX_RE.exec(firstText.value);
+                if (!status) return;
+                firstText.value = firstText.value.slice(status[0].length);
+                container.children.unshift(obsidianRaw(status[0]));
+                return;
+            }
 
             node.checked = m[1]!.toLowerCase() === "x";
             firstText.value = firstText.value.slice(m[0].length);
