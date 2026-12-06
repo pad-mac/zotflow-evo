@@ -1036,9 +1036,18 @@ function alignCalloutBackgrounds(view: EditorView) {
         // of flow (styles.css, .zotflow-lc-hide-bullets), and its rect would read as
         // the viewport's origin. Without it the line is laid out like a
         // numbered one, so it gets a numbered line's band: no inset.
-        const glyph = line.querySelector<HTMLElement>(
+        // A bullet is measured from the start of its marker (the formatting
+        // span around the dot), not the dot's own box, which Obsidian sets
+        // in by the span's padding: so its band starts where a task's does
+        // (a checkbox is drawn from the start of that span).
+        const found = line.querySelector<HTMLElement>(
           DECORATIVE_MARKER_GLYPH_SELECTOR
         );
+        const glyph =
+          found?.classList.contains('list-bullet') &&
+          found.getClientRects().length
+            ? (found.closest<HTMLElement>('.cm-formatting-list') ?? found)
+            : found;
         const glyphInset =
           glyph && glyph.getClientRects().length
             ? glyph.getBoundingClientRect().left -

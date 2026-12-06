@@ -5737,7 +5737,7 @@ settings:
     id: zotflow-lc-bg-top
     title: "Callout Padding: Top"
     type: variable-number-slider
-    default: 0
+    default: 4
     format: px
     min: 0
     max: 60
@@ -5755,7 +5755,7 @@ settings:
     id: zotflow-lc-bg-bottom
     title: "Callout Padding: Bottom"
     type: variable-number-slider
-    default: 0
+    default: 4
     format: px
     min: 0
     max: 60
@@ -5799,9 +5799,9 @@ settings:
 */
 
 :root {
-  --zotflow-lc-bg-top: 0px;
+  --zotflow-lc-bg-top: 4px;
   --zotflow-lc-bg-right: 0px;
-  --zotflow-lc-bg-bottom: 0px;
+  --zotflow-lc-bg-bottom: 4px;
 
   --zotflow-lc-bg-top-reading: 0px;
   --zotflow-lc-bg-right-reading: 0px;
