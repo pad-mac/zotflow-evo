@@ -19,7 +19,7 @@ import { itemTypeLabel } from "types/zotero-item-type-labels";
  * is no longer given (kept for the table's older column state).
  */
 export type AttachmentKind =
-    "pdf" | "epub" | "snapshot" | "linked" | "link" | "other";
+    "pdf" | "epub" | "snapshot" | "image" | "linked" | "link" | "other";
 
 /** The fields of an attachment's data this module reads. */
 export interface AttachmentFacts {
@@ -38,7 +38,8 @@ export function attachmentKind(data: AttachmentFacts): AttachmentKind {
         case "text/html":
             return "snapshot";
         default:
-            return "other";
+            // ZotFlow Evo: images open in the image tab (ui/evo-image).
+            return data.contentType?.startsWith("image/") ? "image" : "other";
     }
 }
 
@@ -70,7 +71,7 @@ export function choosePrimaryAttachment<T>(
 }
 
 /** Kinds shown in the attachment column, best first. */
-const SHOWN: readonly AttachmentKind[] = [...OPENABLE, "linked"];
+const SHOWN: readonly AttachmentKind[] = [...OPENABLE, "image", "linked"];
 
 /**
  * The best kind an item has, for the indicator in the table: what it

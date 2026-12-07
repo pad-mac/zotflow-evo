@@ -207,7 +207,13 @@ export function EmbeddedItems({
                     onSelectAll={sel.selectAll}
                     onMove={sel.move}
                     onOpen={(row) =>
-                        openItem(app, row.libraryID, row.key, row.itemType)
+                        openItem(
+                            app,
+                            row.libraryID,
+                            row.key,
+                            row.itemType,
+                            row.attachment,
+                        )
                     }
                     onMenu={(row, e) => {
                         if (!sel.selected.has(row.key))

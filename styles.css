@@ -5764,7 +5764,7 @@ settings:
     id: zotflow-lc-bg-top-reading
     title: "Callout Padding: Top (reading mode)"
     type: variable-number-slider
-    default: 0
+    default: 4
     format: px
     min: 0
     max: 60
@@ -5782,7 +5782,7 @@ settings:
     id: zotflow-lc-bg-bottom-reading
     title: "Callout Padding: Bottom (reading mode)"
     type: variable-number-slider
-    default: 0
+    default: 4
     format: px
     min: 0
     max: 60
@@ -5803,9 +5803,9 @@ settings:
   --zotflow-lc-bg-right: 0px;
   --zotflow-lc-bg-bottom: 4px;
 
-  --zotflow-lc-bg-top-reading: 0px;
+  --zotflow-lc-bg-top-reading: 4px;
   --zotflow-lc-bg-right-reading: 0px;
-  --zotflow-lc-bg-bottom-reading: 0px;
+  --zotflow-lc-bg-bottom-reading: 4px;
   --zotflow-lc-bg-left-reading: 27px;
 
   --zotflow-lc-bg-opacity-light: 0.1;
@@ -6197,4 +6197,194 @@ li.task-list-item > .zotflow-lc-li-wrapper > .task-list-item-checkbox {
 .zotflow-lc-icon-suggestion-icon svg {
     width: 16px;
     height: 16px;
+}
+
+/* ========================================================================
+ * ZotFlow Evo: Zotero images — item pane preview, image tab, notes
+ * ===================================================================== */
+
+/* Item pane: the image fitted and centred under the header. */
+.zotflow-image-preview {
+    flex: 0 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    padding: 12px 16px;
+    border-top: 1px solid var(--background-modifier-border);
+}
+
+.zotflow-image-preview-frame {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 96px;
+    max-height: 420px;
+    padding: 12px;
+    border-radius: var(--radius-m);
+    background-color: var(--background-secondary);
+    overflow: hidden;
+}
+
+.zotflow-image-preview-frame img {
+    display: block;
+    max-width: 100%;
+    max-height: 396px;
+    object-fit: contain;
+    border-radius: var(--radius-s);
+    box-shadow: var(--shadow-s);
+    cursor: zoom-in;
+}
+
+.zotflow-image-preview-missing,
+.zotflow-image-missing {
+    color: var(--text-faint);
+    font-size: var(--font-ui-small);
+}
+
+.zotflow-image-preview-meta {
+    text-align: center;
+    color: var(--text-faint);
+    font-family: var(--font-monospace);
+    font-size: var(--font-ui-smaller);
+    font-variant-numeric: tabular-nums;
+}
+
+/* The image tab. */
+.zotflow-evo-view.zotflow-image-view {
+    padding: 0;
+    overflow: hidden;
+}
+
+.zotflow-image-view-body {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.zotflow-image-stage {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding: 24px 72px;
+}
+
+.zotflow-image-stage img {
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border-radius: var(--radius-s);
+    box-shadow: var(--shadow-s);
+    cursor: zoom-in;
+}
+
+/* At its own size: scrolls, still centred while smaller than the tab. */
+.zotflow-image-stage.is-actual {
+    align-items: safe center;
+    justify-content: safe center;
+    overflow: auto;
+}
+
+.zotflow-image-stage.is-actual img {
+    flex: none;
+    max-width: none;
+    max-height: none;
+    cursor: zoom-out;
+}
+
+.zotflow-image-view .zotflow-image-step {
+    position: absolute;
+    top: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border: 1px solid var(--background-modifier-border);
+    border-radius: 50%;
+    background-color: color-mix(in srgb, var(--background-primary) 88%, transparent);
+    box-shadow: var(--shadow-s);
+    color: var(--text-muted);
+    cursor: pointer;
+    transform: translateY(-50%);
+    transition:
+        transform 120ms ease,
+        color 120ms ease,
+        background-color 120ms ease;
+    backdrop-filter: blur(6px);
+}
+
+.zotflow-image-view .zotflow-image-step.is-prev {
+    left: 16px;
+}
+
+.zotflow-image-view .zotflow-image-step.is-next {
+    right: 16px;
+}
+
+.zotflow-image-view .zotflow-image-step:hover {
+    background-color: var(--background-primary);
+    color: var(--text-normal);
+    transform: translateY(-50%) scale(1.08);
+}
+
+.zotflow-image-view .zotflow-image-step:active {
+    transform: translateY(-50%) scale(0.94);
+}
+
+.zotflow-image-view .zotflow-image-step.is-prev:hover {
+    transform: translateY(-50%) translateX(-2px) scale(1.08);
+}
+
+.zotflow-image-view .zotflow-image-step.is-next:hover {
+    transform: translateY(-50%) translateX(2px) scale(1.08);
+}
+
+.zotflow-image-view .zotflow-image-step svg {
+    width: 20px;
+    height: 20px;
+}
+
+.zotflow-image-caption {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 0 16px 16px;
+    color: var(--text-muted);
+    font-size: var(--font-ui-small);
+}
+
+.zotflow-image-caption-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.zotflow-image-caption-count {
+    flex: none;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background-color: var(--background-modifier-hover);
+    color: var(--text-faint);
+    font-family: var(--font-monospace);
+    font-size: var(--font-ui-smaller);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Notes: a Zotero image this device has no file of. */
+img.zotflow-zotero-image.is-missing {
+    display: inline-block;
+    min-width: 160px;
+    min-height: 40px;
+    border: 1px dashed var(--background-modifier-border);
+    border-radius: var(--radius-s);
 }

@@ -15,6 +15,7 @@ import { workerBridge } from "bridge";
 import { services } from "services/services";
 import { removeItemsFromCollection, trashItems } from "ui/evo-library/actions";
 import { useLibraryChanges } from "ui/evo-library/parts";
+import { rememberListOrder } from "ui/evo-image/list-order";
 import {
     COLUMNS,
     DEFAULT_COLLECTION_COLUMNS,
@@ -172,6 +173,16 @@ export function useSelection(
             current && order.includes(current) ? current : null,
         );
     }, [order]);
+
+    // ZotFlow Evo: the list in use gives the image tab its order.
+    useEffect(() => {
+        const row = focusKey ? shown.find((r) => r.key === focusKey) : null;
+        if (!row) return;
+        rememberListOrder(
+            row.libraryID,
+            shown.filter((r) => r.libraryID === row.libraryID).map((r) => r.key),
+        );
+    }, [focusKey, shown]);
 
     const select = useCallback(
         (

@@ -209,6 +209,54 @@ describe("EvoLibraryService", () => {
     });
 });
 
+describe("ZotFlow Evo: the images the image tab steps through", () => {
+    async function image(key: string, title: string, parentItem?: string, trashed = 0) {
+        await seedItem({
+            libraryID: USER_ID,
+            key,
+            itemType: "attachment",
+            ...(parentItem ? { parentItem } : {}),
+            title,
+            trashed,
+            raw: raw(key, { itemType: "attachment", ...(parentItem ? { parentItem } : {}), contentType: "image/png", linkMode: "imported_file", title }),
+        } as Partial<AnyIDBZoteroItem> & { libraryID: number; key: string });
+    }
+
+    test("in the list's order: a standalone image itself, an item its images by title; no trash, no other files", async () => {
+        await book("BOOK0001");
+        // Keys in the other order than titles: the titles decide.
+        await image("IMGB0002", "A figure", "BOOK0001");
+        await image("IMGA0001", "b figure", "BOOK0001");
+        await image("IMGT0001", "trashed figure", "BOOK0001", 1);
+        await attachment("PDF00001", "BOOK0001", "application/pdf");
+        await image("SOLO0001", "Solo");
+        await book("BOOK0002");
+        await attachment("PDF00002", "BOOK0002", "application/pdf");
+        await image("GONE0001", "Trashed solo", undefined, 1);
+
+        const seq = await service.imageSequence(USER_ID, ["SOLO0001", "BOOK0002", "GONE0001", "BOOK0001", "MISSING1"]);
+        expect(seq).toEqual([
+            { key: "SOLO0001", title: "Solo" },
+            { key: "IMGB0002", title: "A figure" },
+            { key: "IMGA0001", title: "b figure" },
+        ]);
+        // Another order of the list, another order of the images.
+        expect((await service.imageSequence(USER_ID, ["BOOK0001", "SOLO0001"])).map((s) => s.key)).toEqual([
+            "IMGB0002",
+            "IMGA0001",
+            "SOLO0001",
+        ]);
+        // A child image asked for alone is itself (opened from a note).
+        expect(await service.imageSequence(USER_ID, ["IMGA0001"])).toEqual([{ key: "IMGA0001", title: "b figure" }]);
+    });
+
+    test("an image attachment is an image in the table's column", async () => {
+        await image("SOLO0001", "Solo");
+        const rows = await service.listItems({ libraryID: USER_ID, collectionKey: null } as never);
+        expect(rows.find((r) => r.key === "SOLO0001")?.attachment).toBe("image");
+    });
+});
+
 describe("EvoLibraryService edits", () => {
     test("add to and remove from a collection: top-level items only, each once", async () => {
         await book("BOOK0001", { collections: ["TOP00001"] }, { collections: ["TOP00001"] });

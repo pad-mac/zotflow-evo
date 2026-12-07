@@ -101,14 +101,7 @@ export class AttachmentService {
             (linkMode === "imported_file" || linkMode === "imported_url") &&
             (await this.parentHost.isDesktopApp())
         ) {
-            const storagePath = this.settings.zoteroStoragePath.trim();
-            if (!storagePath) {
-                throw new ZotFlowError(
-                    ZotFlowErrorCode.CONFIG_MISSING,
-                    "AttachmentService",
-                    "Zotero storage path is not configured",
-                );
-            }
+            const storagePath = await this.storageDir();
             return this.resolveLocalStorageFilePath(item, storagePath);
         }
 
@@ -180,6 +173,22 @@ export class AttachmentService {
     }
 
     /**
+     * ZotFlow Evo: an attachment's file as a Blob (an image for the image
+     * tab and for images linked in notes): from this device if it is here,
+     * else downloaded and cached as any file. Null when it is no attachment.
+     */
+    async fileBlob(libraryID: number, key: string): Promise<Blob | null> {
+        const item = (await db.items.get([libraryID, key])) as
+            | IDBZoteroItem<AttachmentData>
+            | undefined;
+        if (!item || item.itemType !== "attachment") return null;
+        const blob = await this.getFileBlob(item);
+        // An image needs its type to be shown from a blob URL everywhere.
+        const type = item.raw.data.contentType;
+        return blob.type || !type ? blob : new Blob([blob], { type });
+    }
+
+    /**
      * ZotFlow Evo: the shared folder an attachment's file is in (a group
      * set up under Sync, "Group shared folders"), for stored files only.
      */
@@ -207,7 +216,7 @@ export class AttachmentService {
         const name = item.raw.data.filename;
         if (!isValidSharedFilename(name)) return null;
         const desktop = await this.parentHost.isDesktopApp();
-        const storagePath = this.settings.zoteroStoragePath.trim();
+        const storagePath = desktop ? await this.storageDir() : "";
         if (desktop && storagePath) {
             try {
                 const path = await this.resolveLocalStorageFilePath(item, storagePath);
@@ -1267,18 +1276,7 @@ export class AttachmentService {
     private async readFromLocalStorage(
         item: IDBZoteroItem<AttachmentData>,
     ): Promise<Blob> {
-        const storagePath = this.settings.zoteroStoragePath.trim();
-        if (!storagePath) {
-            const message =
-                "Zotero storage path is not configured. Configure Zotero Storage Path in ZotFlow settings.";
-            this.parentHost.notify("error", message);
-            throw new ZotFlowError(
-                ZotFlowErrorCode.CONFIG_MISSING,
-                "AttachmentService",
-                message,
-            );
-        }
-
+        const storagePath = await this.storageDir();
         const itemKey = this.requireStoragePathSegment(item.key, "item key");
         let filePath: string | undefined;
         try {
@@ -1331,6 +1329,19 @@ export class AttachmentService {
         );
         const itemKey = this.requireStoragePathSegment(item.key, "item key");
         return this.parentHost.joinPath(storagePath, itemKey, filename);
+    }
+
+    /**
+     * ZotFlow Evo: Zotero's storage folder on this computer: the setting,
+     * else `storage` in Zotero's data folder (that setting, else ~/Zotero,
+     * Zotero's default on macOS, Windows and Linux). `~` is expanded by
+     * `joinPath`.
+     */
+    private async storageDir(): Promise<string> {
+        const set = this.settings.zoteroStoragePath.trim();
+        if (set) return set;
+        const dataDir = this.settings.evoZoteroDataDir.trim() || "~/Zotero";
+        return this.parentHost.joinPath(dataDir, "storage");
     }
 
     private requireStoragePathSegment(

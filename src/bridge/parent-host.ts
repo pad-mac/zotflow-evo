@@ -233,6 +233,14 @@ export class ParentHost implements IParentProxy {
         // Same CommonJS constraint as `readExternalBinaryFile`.
         // eslint-disable-next-line @typescript-eslint/no-require-imports -- see readExternalBinaryFile
         const path = require("path") as typeof import("path");
+        // ZotFlow Evo: a folder set as "~/…" is in the home folder, on
+        // every system (Node does not expand it).
+        const [first = "", ...rest] = segments;
+        if (first === "~" || first.startsWith("~/") || first.startsWith("~\\")) {
+            // eslint-disable-next-line @typescript-eslint/no-require-imports -- see readExternalBinaryFile
+            const os = require("os") as typeof import("os");
+            return path.join(os.homedir(), first.slice(1), ...rest);
+        }
         return path.join(...segments);
     }
 

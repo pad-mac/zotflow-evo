@@ -130,7 +130,7 @@ export function renderSharedFolders(plugin: ZotFlow, setting: Setting): void {
                 .setName("Folder")
                 .setDesc(
                     Platform.isDesktopApp
-                        ? "The folder's full path on this computer (the one HU-Box or another client syncs). Desktop only: on a phone or tablet use WebDAV."
+                        ? "The folder's full path on this computer (the one HU-Box or another client syncs). Desktop only: on a phone or tablet use WebDAV. Kept for this device only, so each computer has its own."
                         : "A folder on a computer cannot be read here; use WebDAV on this device.",
                 )
                 .addText((t) => {

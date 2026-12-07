@@ -12,6 +12,8 @@ import { services } from "services/services";
 import { ZOTFLOW_SOURCE_LINKS_MIME } from "ui/editor/evo-link-drop";
 import { AttachmentSelectModal } from "ui/modals/attachment-suggest";
 import { openAttachment } from "utils/viewer";
+import { openImage } from "ui/evo-image/open-image";
+import { dropLinkOf } from "utils/evo-zotero-links";
 import {
     attachmentKind,
     choosePrimaryAttachment,
@@ -29,6 +31,9 @@ export interface BrowserNode {
         itemType?: string;
         libraryID: number;
         key: string;
+        // ZotFlow Evo: an attachment's, for the link it drops as.
+        name?: string;
+        contentType?: string;
     };
     isSelected: boolean;
     select(): void;
@@ -84,9 +89,27 @@ function hasSourceNote(node: BrowserNode): boolean {
 export function draggedItems(node: BrowserNode): SourceLinksPayload["items"] {
     const selected = node.tree.selectedNodes;
     const nodes = node.isSelected && selected.length > 1 ? selected : [node];
-    return nodes
-        .filter(hasSourceNote)
-        .map((n) => ({ libraryID: n.data.libraryID, key: n.data.key }));
+    const out: SourceLinksPayload["items"] = [];
+    for (const n of nodes) {
+        const { libraryID, key } = n.data;
+        if (hasSourceNote(n)) {
+            out.push({ libraryID, key });
+            continue;
+        }
+        // ZotFlow Evo: a PDF, EPUB or image drops as a link that opens it
+        // (an image as its embed). Not a web page: the tree does not tell a
+        // snapshot from a link to a page.
+        if (n.data.nodeType !== "item" || n.data.itemType !== "attachment")
+            continue;
+        const kind = attachmentKind({ contentType: n.data.contentType });
+        if (kind !== "pdf" && kind !== "epub" && kind !== "image") continue;
+        const link = dropLinkOf(
+            { libraryID, key, title: n.data.name ?? "", attachment: kind },
+            services.libraryCache?.isGroup(libraryID) ?? false,
+        );
+        if (link) out.push({ libraryID, key, link });
+    }
+    return out;
 }
 
 /**
@@ -137,6 +160,11 @@ export async function openItemPrimaryAttachment(
     const item = await workerBridge.dbHelper.getItem(libraryID, key);
     if (!choices.length) {
         // The item may itself be the file (a PDF without a parent item).
+        // ZotFlow Evo: an image opens in the image tab.
+        if (item?.itemType === "attachment" && kindOf(item) === "image") {
+            await openImage(app, libraryID, key);
+            return true;
+        }
         if (
             item?.itemType === "attachment" &&
             kindOf(item) !== "link" &&

@@ -186,7 +186,7 @@ export class EvoSection {
                     },
                     {
                         name: "Zotero's data folder",
-                        desc: "For the full-text search, which reads copies of Zotero's own index (fulltext.sqlite, zotero.sqlite) and the text Zotero extracted (storage/…/.zotero-ft-cache). Empty: ~/Zotero. Desktop only.",
+                        desc: "For the full-text search, which reads copies of Zotero's own index (fulltext.sqlite, zotero.sqlite) and the text Zotero extracted (storage/…/.zotero-ft-cache). Empty: ~/Zotero. Desktop only. Kept for this device only (not in data.json), so each computer has its own.",
                         render: (setting) => {
                             setting.addText((text) => {
                                 text.setPlaceholder("~/Zotero")

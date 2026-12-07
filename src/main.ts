@@ -72,7 +72,17 @@ import {
     LocalReaderView,
 } from "ui/reader/local-view";
 import { NOTE_EDITOR_VIEW_TYPE, NoteEditorView } from "ui/note-editor/view";
+import { ImageView } from "ui/evo-image/view";
+import { IMAGE_VIEW_TYPE } from "ui/evo-image/open-image";
+import { revokeImageUrls } from "ui/evo-image/image-source";
+import { registerZoteroImageLinks } from "ui/evo-image/zotero-image-links";
 import { ZOTERO_NOTE_ICON } from "ui/icons";
+import {
+    applyDevicePaths,
+    folderExists,
+    saveDevicePaths,
+    stripDevicePaths,
+} from "utils/device-paths";
 import { ZotFlowRegionDecorationExtension } from "ui/editor/zotflow-region-decoration-extension";
 import { CitationSuggest } from "ui/editor/citation-suggest";
 import { registerEvoFootnotes } from "ui/editor/evo-footnotes";
@@ -203,6 +213,8 @@ export default class ZotFlow extends Plugin {
             NOTE_EDITOR_VIEW_TYPE,
             (leaf) => new NoteEditorView(leaf),
         );
+        // ZotFlow Evo: Zotero image attachments in a tab of their own.
+        this.registerView(IMAGE_VIEW_TYPE, (leaf) => new ImageView(leaf));
 
         // Add tree view to left
         this.app.workspace.onLayoutReady(() => {
@@ -240,6 +252,8 @@ export default class ZotFlow extends Plugin {
         const isDefaultLocked = () => this.settings.defaultEditableRegionLocked;
         // ZotFlow Evo: list callouts for highlights and comments.
         registerListCallouts(this);
+        // ZotFlow Evo: images in notes from Zotero (zotero://select/… embeds).
+        registerZoteroImageLinks(this);
         this.registerEditorExtension([ZotFlowEditableRegionExtension()]);
         this.registerEditorExtension([ZotFlowLockExtension(isDefaultLocked)]);
         // this.registerEditorExtension([ZotFlowCommentExtension()]);
@@ -625,6 +639,7 @@ export default class ZotFlow extends Plugin {
         services.enhancementPack.dispose();
         workerBridge.terminate();
         revokeBlobUrls();
+        revokeImageUrls();
     }
 
     addIcons() {
@@ -729,6 +744,8 @@ export default class ZotFlow extends Plugin {
 
         // Load sensitive credentials from SecretStorage (cross-platform safe)
         loadCredentials(this.settings, this.app.secretStorage);
+        // ZotFlow Evo: folders on this computer, kept per device
+        applyDevicePaths(this.settings, this.app, folderExists);
     }
 
     async onExternalSettingsChange() {
@@ -761,9 +778,11 @@ export default class ZotFlow extends Plugin {
     async saveSettings() {
         // Store sensitive credentials in SecretStorage (cross-platform safe)
         saveCredentials(this.settings, this.app.secretStorage);
+        // ZotFlow Evo: folders on this computer stay on this device
+        saveDevicePaths(this.settings, this.app);
         // Persist nested data.json (without sensitive fields)
         const data: ZotFlowPluginData = {
-            settings: stripCredentials(this.settings),
+            settings: stripDevicePaths(stripCredentials(this.settings)),
             customThemes: services.viewStateService.getCustomThemes(),
             viewStates: services.viewStateService.getViewStatesMap(),
         };

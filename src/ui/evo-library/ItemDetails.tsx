@@ -51,6 +51,8 @@ import {
 import { openAttachment, openItemNoteInEditor } from "utils/viewer";
 import { ZoteroNote } from "ui/note-editor/ZoteroNote";
 import { ZOTERO_NOTE_ICON } from "ui/icons";
+import { ImagePreview } from "ui/evo-image/ImagePreview";
+import { openImage } from "ui/evo-image/open-image";
 
 import type { App, WorkspaceLeaf } from "obsidian";
 import type { CardAnnotation } from "ui/evo-library/parts";
@@ -65,6 +67,7 @@ const KIND_LABEL: Record<string, string> = {
     pdf: "PDF",
     epub: "EPUB",
     snapshot: "Web snapshot",
+    image: "Image",
     linked: "Linked file",
     link: "Link",
     other: "File",
@@ -74,6 +77,7 @@ const KIND_ICON: Record<string, string> = {
     pdf: "file-text",
     epub: "book-open",
     snapshot: "globe",
+    image: "image",
     linked: "file-symlink",
     link: "link",
     other: "file",
@@ -352,8 +356,18 @@ export function ItemDetails({
         ? []
         : details.attachments.filter((a) => a.linked);
     const open = (a: EvoAttachmentInfo) => {
+        // ZotFlow Evo: an image opens in the image tab.
+        if (a.kind === "image") {
+            void openImage(app, details.libraryID, a.key, details.key);
+            return;
+        }
         void openAttachment(details.libraryID, a.key, app);
     };
+    const image =
+        details.itemType === "attachment" &&
+        details.attachments[0]?.kind === "image"
+            ? details.attachments[0]
+            : null;
     return (
         <div className="zotflow-evo-details">
             <div className="zotflow-evo-details-head">
@@ -501,6 +515,15 @@ export function ItemDetails({
                     </div>
                 )}
             </div>
+            {image && (
+                <ImagePreview
+                    key={`${details.libraryID}:${image.key}`}
+                    app={app}
+                    libraryID={details.libraryID}
+                    imageKey={image.key}
+                    title={image.title}
+                />
+            )}
             {editing ? (
                 <div className="zotflow-evo-details-abstract is-editing">
                     <AbstractEditor

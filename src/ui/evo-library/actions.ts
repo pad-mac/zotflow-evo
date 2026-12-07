@@ -16,11 +16,14 @@ import { selectionLabel } from "ui/evo-library/selection";
 import { bookSearchUrl, plainTitle, readableLinkLabel } from "utils/evo-library-model";
 import { openAttachment, openItemNoteInEditor } from "utils/viewer";
 import { zoteroLibraryPrefix, zoteroSelectItemUri } from "utils/zotero-uri";
+import { dropLinkOf } from "utils/evo-zotero-links";
+import { openImage } from "ui/evo-image/open-image";
 
 import type { App, WorkspaceLeaf } from "obsidian";
 import type { SourceLinksPayload } from "ui/editor/evo-link-drop";
 import type { ZotFlowCitationPayload } from "ui/editor/citation-helper";
 import type { AnnotationJSON } from "types/zotero-reader";
+import type { AttachmentKind } from "utils/evo-library-model";
 import type { EvoScope } from "worker/services/evo-library";
 
 export const LIBRARY_VIEW_TYPE = "zotflow-evo-library";
@@ -170,14 +173,35 @@ export function openItem(
     libraryID: number,
     key: string,
     itemType?: string,
+    // ZotFlow Evo: the row's attachment kind (an image opens in the image tab).
+    attachment?: AttachmentKind | null,
 ): void {
     const opening =
         itemType === "note"
             ? openItemNoteInEditor(libraryID, key, app)
-            : openItemPrimaryAttachment(libraryID, key, app);
+            : attachment === "image"
+              ? openItemImage(app, libraryID, key, itemType)
+              : openItemPrimaryAttachment(libraryID, key, app);
     void opening.catch((e: unknown) => {
         services.logService.error("Failed to open the item", "EvoLibrary", e);
     });
+}
+
+/**
+ * ZotFlow Evo: a standalone image opens in the image tab; an item whose
+ * best file is an image opens its first image there.
+ */
+async function openItemImage(
+    app: App,
+    libraryID: number,
+    key: string,
+    itemType?: string,
+): Promise<void> {
+    if (itemType === "attachment") return openImage(app, libraryID, key);
+    const [first] = await workerBridge.evoLibrary.imageSequence(libraryID, [
+        key,
+    ]);
+    if (first) await openImage(app, libraryID, first.key, key);
 }
 
 /** Open (creating it if needed) the item's source note. */
@@ -418,6 +442,8 @@ export function setItemsDrag(
         creator?: string;
         year?: string;
         shortTitle?: string;
+        // ZotFlow Evo: a standalone attachment's kind (a PDF, an image).
+        attachment?: AttachmentKind | null;
     }[],
     fromCollection: string | null = null,
 ): number {
@@ -433,15 +459,28 @@ export function setItemsDrag(
     dataTransfer.effectAllowed = "copyMove";
     dataTransfer.setData(EVO_ITEMS_MIME, JSON.stringify(carried));
     dataTransfer.setData(EVO_LIBRARY_MIME + libraryID, "");
-    const linked = items.filter((i) => hasSourceNote(i.itemType));
+    // ZotFlow Evo: standalone files drop as links of their own (see
+    // utils/evo-zotero-links).
+    const fileLink = (i: (typeof items)[number]) =>
+        i.itemType === "attachment"
+            ? dropLinkOf(i, services.libraryCache.isGroup(i.libraryID))
+            : null;
+    const linked = items.filter(
+        (i) => hasSourceNote(i.itemType) || fileLink(i),
+    );
     if (linked.length) {
         const payload: SourceLinksPayload = {
             type: "zotflow-source-links",
-            items: linked.map((i) => ({
-                libraryID: i.libraryID,
-                key: i.key,
-                label: readableLinkLabel(i),
-            })),
+            items: linked.map((i) => {
+                const link = fileLink(i);
+                return link
+                    ? { libraryID: i.libraryID, key: i.key, link }
+                    : {
+                          libraryID: i.libraryID,
+                          key: i.key,
+                          label: readableLinkLabel(i),
+                      };
+            }),
         };
         dataTransfer.setData(
             ZOTFLOW_SOURCE_LINKS_MIME,

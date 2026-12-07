@@ -424,3 +424,47 @@ describe("handleSourceLinkDrop", () => {
         expect(state.notices[0]).toMatch(/^2 items/);
     });
 });
+
+describe("ZotFlow Evo: standalone files dropped (links made where the drag starts)", () => {
+    const pdfLink = "[Paper](obsidian://zotflow?type=open-attachment&libraryID=1&key=PDF00001)";
+    const imageEmbed = "![Fig](zotero://select/library/items/IMG00001)";
+    const file = (key: string, link: string) => ({ libraryID: 1, key, link });
+
+    it("a file's link goes in as it is, with no source note made for it", async () => {
+        const e = fakeEditor("", { line: 0, ch: 0 });
+        handleSourceLinkDrop(dropOf([file("PDF00001", pdfLink), item("AAAA"), file("IMG00001", imageEmbed)]), e.editor, info);
+        await vi.waitFor(() => expect(e.doc).toContain("zotero://"));
+        expect(e.doc).toBe(
+            [pdfLink, "[[Source/@doe2024|from Notes/Reading.md]]", imageEmbed].join("\n"),
+        );
+        expect(state.ensured).toEqual([]);
+    });
+
+    it("parsed with its link; a link that is no string is dropped from the item", () => {
+        expect(parseSourceLinksPayload(JSON.stringify({ type: "zotflow-source-links", items: [file("K", pdfLink)] }))?.items).toEqual([
+            file("K", pdfLink),
+        ]);
+        expect(
+            parseSourceLinksPayload(JSON.stringify({ type: "zotflow-source-links", items: [{ libraryID: 1, key: "K", link: 3 }] }))?.items,
+        ).toEqual([{ libraryID: 1, key: "K" }]);
+    });
+
+    it("Shift or Alt with only files: their links, not a footnote or bibliography", async () => {
+        state.evoFootnotes = true;
+        for (const mods of [{ shiftKey: true }, { altKey: true }] as Record<string, boolean>[]) {
+            const e = fakeEditor("", { line: 0, ch: 0 });
+            expect(handleSourceLinkDrop(dropOf([file("PDF00001", pdfLink)], mods), e.editor, info)).toBe(true);
+            await vi.waitFor(() => expect(e.doc).toBe(pdfLink));
+        }
+        expect(state.resolved).toEqual([]);
+        expect(state.bibliography).toEqual([]);
+    });
+
+    it("Alt with items and files: the bibliography of the items alone", async () => {
+        const e = fakeEditor("", { line: 0, ch: 0 });
+        handleSourceLinkDrop(dropOf([file("PDF00001", pdfLink), item("AAAA")], { altKey: true }), e.editor, info);
+        await vi.waitFor(() => expect(state.bibliography).toHaveLength(1));
+        expect(state.bibliography).toEqual([item("AAAA")]);
+    });
+});
+

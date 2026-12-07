@@ -122,7 +122,7 @@ export class SourceNotesSection {
                 items: [
                     {
                         name: "Linked Attachment Base Directory",
-                        desc: 'Absolute path to the base directory for Zotero linked attachments (LABD). Set this to match the "Linked Attachment Base Directory" configured in Zotero (Preferences → Advanced → Files and Folders). Required for opening attachments whose path starts with "attachments:".',
+                        desc: 'Absolute path to the base directory for Zotero linked attachments (LABD). Set this to match the "Linked Attachment Base Directory" configured in Zotero (Preferences → Advanced → Files and Folders). Required for opening attachments whose path starts with "attachments:". Kept for this device only (not in data.json), so each computer has its own.',
                         control: {
                             type: "text",
                             key: "linkedAttachmentBaseDir",
@@ -146,12 +146,11 @@ export class SourceNotesSection {
                     },
                     {
                         name: "Zotero Storage Path",
-                        desc: "Absolute path to Zotero's storage directory (e.g. C:\\Users\\name\\Zotero\\storage). Enter the complete path without using a home-directory shortcut such as ~.",
+                        desc: "Zotero's storage folder on this computer. Empty: storage in Zotero's data folder (~/Zotero/storage unless that is set elsewhere), Zotero's default on macOS, Windows and Linux. ~ stands for your home folder. Kept for this device only (not in data.json), so each computer has its own.",
                         control: {
                             type: "text",
                             key: "zoteroStoragePath",
-                            placeholder:
-                                "e.g. C:\\Users\\name\\Zotero\\storage",
+                            placeholder: "~/Zotero/storage",
                         },
                     },
                 ],

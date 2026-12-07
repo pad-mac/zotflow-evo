@@ -75,7 +75,7 @@ const file = (key: string, contentType: string) => ({
 });
 
 /** A tree of nodes with the selection calls react-arborist offers, recorded. */
-function tree(defs: { key: string; nodeType?: string; itemType?: string }[]) {
+function tree(defs: { key: string; nodeType?: string; itemType?: string; contentType?: string; name?: string }[]) {
     const calls: string[] = [];
     const selected = new Set<string>();
     const nodes: BrowserNode[] = [];
@@ -87,7 +87,14 @@ function tree(defs: { key: string; nodeType?: string; itemType?: string }[]) {
     for (const def of defs) {
         const key = def.key;
         nodes.push({
-            data: { nodeType: def.nodeType ?? "item", itemType: def.itemType ?? "journalArticle", libraryID: 1, key },
+            data: {
+                nodeType: def.nodeType ?? "item",
+                itemType: def.itemType ?? "journalArticle",
+                libraryID: 1,
+                key,
+                name: def.name,
+                contentType: def.contentType,
+            },
             get isSelected() {
                 return selected.has(key);
             },
@@ -215,6 +222,25 @@ describe("what a drag carries", () => {
         set.mockClear();
         expect(setSourceLinkDrag(dt, t.nodes[2]!)).toBe(0);
         expect(set).not.toHaveBeenCalled();
+    });
+});
+
+describe("ZotFlow Evo: attachments dragged from the tree", () => {
+    it("a PDF or EPUB as a link that opens it, an image as its embed; a web page or other file not", () => {
+        const t = tree([
+            { key: "PDF00001", itemType: "attachment", contentType: "application/pdf", name: "Paper" },
+            { key: "EPUB0001", itemType: "attachment", contentType: "application/epub+zip", name: "Book" },
+            { key: "IMG00001", itemType: "attachment", contentType: "image/png", name: "Fig" },
+            { key: "HTML0001", itemType: "attachment", contentType: "text/html", name: "Page" },
+            { key: "ZIP00001", itemType: "attachment", contentType: "application/zip", name: "Data" },
+        ]);
+        selectBrowserNode(t.nodes[0]!, click());
+        for (const n of t.nodes.slice(1)) selectBrowserNode(n, click({ ctrlKey: true }));
+        expect(draggedItems(t.nodes[0]!)).toEqual([
+            { libraryID: 1, key: "PDF00001", link: "[Paper](obsidian://zotflow?type=open-attachment&libraryID=1&key=PDF00001)" },
+            { libraryID: 1, key: "EPUB0001", link: "[Book](obsidian://zotflow?type=open-attachment&libraryID=1&key=EPUB0001)" },
+            { libraryID: 1, key: "IMG00001", link: "![Fig](zotero://select/library/items/IMG00001)" },
+        ]);
     });
 });
 

@@ -44,6 +44,9 @@ describe("which attachment opens", () => {
         expect(attachmentKind({ contentType: "text/html", linkMode: "imported_url" })).toBe("snapshot");
         expect(attachmentKind({ contentType: "text/html", linkMode: "linked_url" })).toBe("link");
         expect(attachmentKind({ contentType: "application/zip" })).toBe("other");
+        // ZotFlow Evo: images open in the image tab.
+        expect(attachmentKind({ contentType: "image/png", linkMode: "imported_file" })).toBe("image");
+        expect(attachmentKind({ contentType: "image/jpeg", linkMode: "linked_file" })).toBe("image");
     });
 
     it("a PDF before an EPUB before a snapshot; links and other files never count", () => {
@@ -51,6 +54,8 @@ describe("which attachment opens", () => {
         expect(pick(["snapshot", "epub", "link"])).toEqual({ primary: "epub1", choices: [] });
         expect(pick(["link", "snapshot", "other"])).toEqual({ primary: "snapshot1", choices: [] });
         expect(pick(["link", "other"])).toEqual({ primary: null, choices: [] });
+        // ZotFlow Evo: an image is no file the reader opens.
+        expect(pick(["image", "other"])).toEqual({ primary: null, choices: [] });
         expect(pick([])).toEqual({ primary: null, choices: [] });
     });
 
@@ -64,6 +69,9 @@ describe("which attachment opens", () => {
     it("the indicator shows the best kind", () => {
         expect(bestKind(["link", "snapshot", "epub"])).toBe("epub");
         expect(bestKind(["link"])).toBeNull();
+        // ZotFlow Evo: an image shows in the column, after what the reader opens.
+        expect(bestKind(["other", "image"])).toBe("image");
+        expect(bestKind(["image", "pdf"])).toBe("pdf");
     });
 });
 

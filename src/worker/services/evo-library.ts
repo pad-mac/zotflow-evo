@@ -1227,6 +1227,46 @@ export class EvoLibraryService {
             .sort((a, b) => collator.compare(a.title, b.title));
     }
 
+    /**
+     * ZotFlow Evo: the images among `keys` (top-level items in the order a
+     * list shows them), for stepping through them in the image tab: a
+     * standalone image is itself, an item its image attachments (by title).
+     */
+    async imageSequence(
+        libraryID: number,
+        keys: string[],
+    ): Promise<{ key: string; title: string }[]> {
+        const out: { key: string; title: string }[] = [];
+        const isImage = (a: AnyIDBZoteroItem) =>
+            a.itemType === "attachment" && this.kindOf(a) === "image";
+        const entry = (a: AnyIDBZoteroItem) => ({
+            key: a.key,
+            title: a.title || textField(a, "filename") || "Image",
+        });
+        const items = await db.items.bulkGet(
+            keys.map((key) => [libraryID, key] as [number, string]),
+        );
+        for (const item of items) {
+            if (!item || item.trashed) continue;
+            if (item.itemType === "attachment") {
+                if (isImage(item)) out.push(entry(item));
+                continue;
+            }
+            if (item.itemType === "note") continue;
+            const children = await db.items
+                .where(["libraryID", "parentItem", "itemType", "trashed"])
+                .equals([libraryID, item.key, "attachment", 0])
+                .toArray();
+            out.push(
+                ...children
+                    .filter(isImage)
+                    .map(entry)
+                    .sort((a, b) => collator.compare(a.title, b.title)),
+            );
+        }
+        return out;
+    }
+
     /** One line about an item: its main creators (full names), year and title, for the note strip. */
     async itemBanner(
         libraryID: number,

@@ -28,8 +28,12 @@ export const ZOTFLOW_SOURCE_LINKS_MIME = "application/zotflow-source-links";
 /** What a drag from the library browser carries. */
 export interface SourceLinksPayload {
     type: "zotflow-source-links";
-    /** `label`: the readable link's text (Ctrl/Cmd), made where the drag starts. */
-    items: { libraryID: number; key: string; label?: string }[];
+    /**
+     * `label`: the readable link's text (Ctrl/Cmd), made where the drag starts.
+     * `link`: ZotFlow Evo — what an item without a source note drops as, made
+     * where the drag starts (a standalone PDF's plugin link, an image's embed).
+     */
+    items: { libraryID: number; key: string; label?: string; link?: string }[];
 }
 
 /** What a drop of library items with the keys held inserts. */
@@ -65,6 +69,7 @@ export function parseSourceLinksPayload(raw: string): SourceLinksPayload | null 
                 libraryID: item.libraryID,
                 key: item.key,
                 ...(typeof item.label === "string" && item.label ? { label: item.label } : {}),
+                ...(typeof item.link === "string" && item.link ? { link: item.link } : {}),
             }));
         return items.length ? { type: "zotflow-source-links", items } : null;
     } catch {
@@ -151,17 +156,21 @@ export function handleSourceLinkDrop(
     // the citation formats for the keys.
     if (kind !== "link" && evt.dataTransfer?.getData(ZOTFLOW_CITATION_MIME)) return false;
 
-    if (kind === "bibliography") {
+    // ZotFlow Evo: a bibliography or a footnote cites the items with a
+    // source note; a drop of only files (a standalone PDF, an image) inserts
+    // their links whatever key is held.
+    const sources = payload.items.filter((item) => !item.link);
+    if (kind === "bibliography" && sources.length) {
         evt.preventDefault();
-        dropAsBibliography(editor, takeDropPosition(evt, editor), payload.items);
+        dropAsBibliography(editor, takeDropPosition(evt, editor), sources);
         return true;
     }
 
-    if (kind === "footnote") {
+    if (kind === "footnote" && sources.length) {
         // Without numbered footnotes: left to the citation formats.
         if (!services.settings.evoFootnotes) return false;
         evt.preventDefault();
-        dropAsFootnote(editor, takeDropPosition(evt, editor), payload.items);
+        dropAsFootnote(editor, takeDropPosition(evt, editor), sources);
         return true;
     }
 
@@ -174,6 +183,10 @@ export function handleSourceLinkDrop(
         const links: string[] = [];
         let failed = 0;
         for (const item of payload.items) {
+            if (item.link) {
+                links.push(item.link);
+                continue;
+            }
             try {
                 const link = await sourceNoteLink(
                     item,

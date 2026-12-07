@@ -678,25 +678,28 @@ describe("local storage", () => {
         expect(h.fetches).toEqual([]);
     });
 
-    it("throws CONFIG_MISSING when the storage path is empty", async () => {
-        h = await createAttachmentHarness({
-            settings: {
-                useZoteroStorage: true,
-                zoteroStoragePath: "",
-            },
-        });
-        const item = await h.seedAttachment("ATTACH01");
+    it("reads from storage in Zotero's data folder when the storage path is empty", async () => {
+        for (const [dataDir, expected] of [
+            ["", "~/Zotero/storage/ATTACH01/paper.pdf"],
+            ["/data/Zotero", "/data/Zotero/storage/ATTACH01/paper.pdf"],
+        ] as const) {
+            h = await createAttachmentHarness({
+                settings: {
+                    useZoteroStorage: true,
+                    zoteroStoragePath: "",
+                    evoZoteroDataDir: dataDir,
+                },
+            });
+            const item = await h.seedAttachment("ATTACH01", {
+                filename: "paper.pdf",
+                contentType: "application/pdf",
+            });
+            const readExternalBinaryFile = vi.fn(async () => bytes(1, 2));
+            h.host.readExternalBinaryFile = readExternalBinaryFile;
 
-        await expect(h.service.getFileBlob(item)).rejects.toThrow(
-            /storage path is not configured/i,
-        );
-        expect(
-            h.host.notices.some(
-                (notice) =>
-                    notice.type === "error" &&
-                    notice.message.includes("storage path"),
-            ),
-        ).toBe(true);
+            expect(await readBlob(await h.service.getFileBlob(item))).toEqual([1, 2]);
+            expect(readExternalBinaryFile).toHaveBeenCalledWith(expected);
+        }
     });
 
     it("throws RESOURCE_MISSING when the file cannot be read", async () => {
@@ -913,7 +916,7 @@ describe("a group's shared folder (Group Linked Files)", () => {
         await expect(h.service.getFileBlob(item)).rejects.toThrow(/refused the user name or password/);
     });
 
-    it("a folder on this computer: read from it, nothing downloaded or cached", async () => {
+    it("a folder on this computer: Zotero's storage first (~/Zotero by default), then the folder; nothing downloaded or cached", async () => {
         h = await createAttachmentHarness({
             isDesktop: true,
             settings: { evoGroupFolders: [{ ...webdav, mode: "folder", folder: "/HU-Box/PDFs" }] as never },
@@ -926,7 +929,10 @@ describe("a group's shared folder (Group Linked Files)", () => {
             throw new Error("ENOENT");
         };
         expect(await readBlob(await h.service.getFileBlob(item))).toEqual([4, 5]);
-        expect(read).toEqual(["/HU-Box/PDFs/weber-ua_2004.pdf"]);
+        expect(read).toEqual([
+            "~/Zotero/storage/SHARED03/weber-ua_2004.pdf",
+            "/HU-Box/PDFs/weber-ua_2004.pdf",
+        ]);
         expect(await h.getCached("SHARED03")).toBeUndefined();
         expect(h.fetches).toEqual([]);
     });

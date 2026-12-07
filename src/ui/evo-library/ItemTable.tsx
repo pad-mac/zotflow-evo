@@ -38,6 +38,7 @@ const KIND_ICON: Record<
     pdf: { icon: "file-text", label: "Open PDF" },
     epub: { icon: "book-open", label: "Open EPUB" },
     snapshot: { icon: "globe", label: "Open web snapshot" },
+    image: { icon: "image", label: "Open image" },
     linked: {
         icon: "file-symlink",
         fallback: "link",
