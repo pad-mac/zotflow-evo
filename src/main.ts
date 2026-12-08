@@ -36,6 +36,7 @@ import { registerEvoWorkspaceCommands } from "ui/evo-workspace";
 import { registerEvoLibrary } from "ui/evo-library/views";
 import { registerItemsBlock } from "ui/evo-library/items-block";
 import { registerAttachFromWebViewer } from "ui/evo-library/attach-file";
+import { openLibraryBrowser } from "ui/evo-library/actions";
 import {
     refreshConnector,
     startConnector,
@@ -331,13 +332,11 @@ export default class ZotFlow extends Plugin {
         tempComponent.unload();
         finishStage("Schedule MathJax warm-up");
 
-        this.addRibbonIcon(
-            "zotero-icon",
-            "ZotFlow: Activity Center",
-            async (evt: MouseEvent) => {
-                new ActivityCenterModal(this.app).open();
-            },
-        );
+        // ZotFlow Evo (beta.39): one ribbon button, the library in a tab
+        // (the Activity Center and the search are commands).
+        this.addRibbonIcon("library-big", "ZotFlow: Open Zotero library", () => {
+            void openLibraryBrowser(this.app);
+        });
 
         // ZotFlow Evo: reader toolbar, comment popup and note strip toggles;
         // the library browser tab.
@@ -463,10 +462,6 @@ export default class ZotFlow extends Plugin {
             callback: () => {
                 new ZoteroSearchModal(this.app, this.settings).open();
             },
-        });
-
-        this.addRibbonIcon("zotero-search", "ZotFlow: Search Zotero", () => {
-            new ZoteroSearchModal(this.app, this.settings).open();
         });
 
         this.addCommand({

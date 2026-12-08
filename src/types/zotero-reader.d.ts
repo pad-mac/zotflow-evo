@@ -84,6 +84,11 @@ export interface ReaderNoteStrip {
         toolToggle?: boolean;
         /** ZotFlow Evo: text size of the strip and its head, in pixels (13 when not given). */
         fontSize?: number;
+        /**
+         * ZotFlow Evo: who made a highlight, after its text (group
+         * libraries; after a comment always). Kept per vault on this device.
+         */
+        authorsOnHighlights?: boolean;
     };
     /**
      * The Obsidian view's header buttons, shown in the strip's head while

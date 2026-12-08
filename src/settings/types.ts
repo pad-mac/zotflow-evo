@@ -303,7 +303,7 @@ export const DEFAULT_SETTINGS: ZotFlowSettings = {
     itemDisplayTitleTemplate: "",
     convertNoteLinks: true,
     linkedAttachmentBaseDir: "",
-    useZoteroStorage: false,
+    useZoteroStorage: true,
     zoteroStoragePath: "",
     defaultEditableRegionLocked: true,
     hideEditableRegionMarkers: false,

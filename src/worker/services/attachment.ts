@@ -390,6 +390,12 @@ export class AttachmentService {
                 size: stat.size,
             };
         } catch (e) {
+            // ZotFlow Evo (beta.39): a stored file Zotero does not have on
+            // this computer is read from the cache or downloaded
+            // (getFileBlob), so it is on its library revision.
+            const linkMode = item.raw.data.linkMode;
+            if (linkMode === "imported_file" || linkMode === "imported_url")
+                return { kind: "library" };
             this.parentHost.log(
                 "warn",
                 "External attachment metadata unavailable; Reader sharing disabled.",
@@ -482,7 +488,11 @@ export class AttachmentService {
             (linkMode === "imported_file" || linkMode === "imported_url") &&
             (await this.parentHost.isDesktopApp())
         ) {
-            return this.readFromLocalStorage(item);
+            // ZotFlow Evo (beta.39, on by default): a file Zotero has not
+            // got on this computer (or no Zotero here) comes from the cache
+            // or a download instead.
+            const local = await this.readFromLocalStorage(item);
+            if (local) return local;
         }
 
         // Check Cache (Fast Path), skip for linked files (read from disk each time)
@@ -1273,17 +1283,25 @@ export class AttachmentService {
         }
     }
 
+    /**
+     * The file from Zotero's storage folder; null when it cannot be read
+     * there (not downloaded by Zotero, no Zotero on this computer, a wrong
+     * path): the caller takes it from the cache or downloads it. A filename
+     * that would leave the item's folder is refused.
+     */
     private async readFromLocalStorage(
         item: IDBZoteroItem<AttachmentData>,
-    ): Promise<Blob> {
+    ): Promise<Blob | null> {
+        // No file name: nothing to look for in the folder (on by default
+        // since beta.39, so this must not stop a download).
+        if (!item.raw.data.filename) return null;
         const storagePath = await this.storageDir();
         const itemKey = this.requireStoragePathSegment(item.key, "item key");
-        let filePath: string | undefined;
+        const filePath = await this.resolveLocalStorageFilePath(
+            item,
+            storagePath,
+        );
         try {
-            filePath = await this.resolveLocalStorageFilePath(
-                item,
-                storagePath,
-            );
             this.parentHost.log(
                 "info",
                 "Reading attachment from Zotero storage.",
@@ -1306,16 +1324,13 @@ export class AttachmentService {
                 type: item.raw.data.contentType || "application/pdf",
             });
         } catch (error) {
-            const message =
-                "Could not read the attachment from Zotero storage. Ensure Zotero has synced it locally and the configured storage path is correct.";
-            this.parentHost.notify("error", message);
-            throw ZotFlowError.wrap(
-                error,
-                ZotFlowErrorCode.RESOURCE_MISSING,
+            this.parentHost.log(
+                "warn",
+                "The attachment is not in Zotero's storage folder; taking it from the cache or the server.",
                 "AttachmentService",
-                message,
-                { itemKey, filePath, storagePath },
+                { itemKey, filePath, storagePath, error },
             );
+            return null;
         }
     }
 

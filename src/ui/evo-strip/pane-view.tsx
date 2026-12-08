@@ -84,6 +84,8 @@ export class EvoStripPaneView extends ItemView {
     }
 
     async onOpen() {
+        // Its own head (the item): no Obsidian header above it (beta.39).
+        this.containerEl.addClass("zotflow-evo-headerless");
         this.contentEl.addClass("zotflow-evo-view");
         this.root = createRoot(this.contentEl);
         this.render();

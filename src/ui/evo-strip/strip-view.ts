@@ -119,6 +119,9 @@ export class EvoStripView extends ZoteroReaderView {
     }
 
     override async onOpen() {
+        // The strip has its own head (the item, its menu): no Obsidian
+        // header above it (beta.39; on a phone it stays, as in the library).
+        this.containerEl.addClass("zotflow-evo-headerless");
         if (!this.evoAttachment) this.showMessage();
     }
 

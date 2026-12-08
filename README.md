@@ -100,7 +100,7 @@ For the impatient:
 1. Open **Settings → Community plugins → Browse**, search for **ZotFlow**, install and enable it. (Or grab it from the [Obsidian plugin directory](https://community.obsidian.md/plugins/zotflow).)
 2. Create a [Zotero API key](https://www.zotero.org/settings/keys/new) with read/write access.
 3. Paste it into **Settings → ZotFlow → Sync** and click **Verify Key**.
-4. Open the **Activity Center** (ribbon icon) → **Sync All**.
+4. Open the **Activity Center** (command palette: "ZotFlow Evo: Open Activity Center") → **Sync All**.
 5. Open the **Zotero Tree View**, double-click an attachment, and start reading.
 
 ---

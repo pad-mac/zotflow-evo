@@ -15,6 +15,7 @@ import { revealInLibrary } from "ui/evo-library/actions";
 import { openPersonNote } from "ui/evo-person";
 import { fireAndForgetIn } from "utils/fire-and-forget";
 import { isNeutralPdfFilter, sanitizePdfFilter } from "utils/evo-pdf-filter";
+import { stripHighlightAuthors } from "utils/evo-local-prefs";
 
 import type { Plugin } from "obsidian";
 import type {
@@ -238,6 +239,7 @@ function noteStripSettings(): ReaderNoteStrip {
             spacing: settings.readerNoteStripSpacing,
             toolToggle: settings.readerSelectionToolToggle,
             fontSize: noteStripFontSize(),
+            authorsOnHighlights: stripHighlightAuthors(services.app),
         },
     };
 }

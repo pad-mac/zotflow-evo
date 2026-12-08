@@ -138,7 +138,7 @@ export class SourceNotesSection {
                 items: [
                     {
                         name: "Use Zotero Storage Directory",
-                        desc: "Read stored attachments directly from Zotero's local storage directory instead of downloading them. Desktop only; mobile continues to use the configured sync service.",
+                        desc: "Read stored attachments directly from Zotero's local storage directory instead of downloading them. A file that is not there (Zotero has not downloaded it, or Zotero is not on this computer) is downloaded as usual. Desktop only; mobile continues to use the configured sync service.",
                         control: {
                             type: "toggle",
                             key: "useZoteroStorage",

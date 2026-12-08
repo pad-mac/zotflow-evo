@@ -25,6 +25,7 @@ import {
     ISO,
     USER_ID,
 } from "../fakes/attachment-harness";
+import { DEFAULT_SETTINGS } from "settings/types";
 
 import type { AttachmentHarness } from "../fakes/attachment-harness";
 
@@ -702,7 +703,7 @@ describe("local storage", () => {
         }
     });
 
-    it("throws RESOURCE_MISSING when the file cannot be read", async () => {
+    it("downloads a file that is not in Zotero's storage folder (beta.39), with no error shown", async () => {
         h = await createAttachmentHarness({
             settings: {
                 useZoteroStorage: true,
@@ -710,20 +711,37 @@ describe("local storage", () => {
             },
         });
         const item = await h.seedAttachment("ATTACH01");
-        h.host.readExternalBinaryFile = async () => {
+        const readExternalBinaryFile = vi.fn(async (): Promise<ArrayBuffer> => {
             throw new Error("ENOENT: no such file");
-        };
+        });
+        h.host.readExternalBinaryFile = readExternalBinaryFile;
+        h.setApiPayload(bytes(7, 8, 9));
 
-        await expect(h.service.getFileBlob(item)).rejects.toThrow(
-            /could not read the attachment/i,
-        );
-        expect(
-            h.host.notices.some(
-                (notice) =>
-                    notice.type === "error" &&
-                    notice.message.includes("Could not read"),
-            ),
-        ).toBe(true);
+        expect(await readBlob(await h.service.getFileBlob(item))).toEqual([7, 8, 9]);
+        expect(readExternalBinaryFile).toHaveBeenCalledWith("/fake/zotero/storage/ATTACH01/ATTACH01.pdf");
+        expect(h.fetches).toHaveLength(1);
+        expect(h.host.notices.filter((n) => n.type === "error")).toEqual([]);
+    });
+
+    it("downloads an attachment without a filename instead of refusing it (beta.39)", async () => {
+        h = await createAttachmentHarness({
+            settings: {
+                useZoteroStorage: true,
+                zoteroStoragePath: "/fake/zotero/storage",
+            },
+        });
+        const item = await h.seedAttachment("ATTACH01", { filename: "" });
+        const readExternalBinaryFile = vi.fn(async () => bytes(1));
+        h.host.readExternalBinaryFile = readExternalBinaryFile;
+        h.setApiPayload(bytes(4, 5));
+
+        expect(await readBlob(await h.service.getFileBlob(item))).toEqual([4, 5]);
+        expect(readExternalBinaryFile).not.toHaveBeenCalled();
+        expect(h.fetches).toHaveLength(1);
+    });
+
+    it("on by default: a new install reads Zotero's storage folder first", () => {
+        expect(DEFAULT_SETTINGS.useZoteroStorage).toBe(true);
     });
 
     it("rejects a filename that escapes the Zotero item directory", async () => {

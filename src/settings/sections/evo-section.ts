@@ -24,6 +24,10 @@ import {
 
 import type ZotFlow from "main";
 import { renderSharedFolders } from "settings/sections/evo-shared-folders";
+import {
+    setStripHighlightAuthors,
+    stripHighlightAuthors,
+} from "utils/evo-local-prefs";
 import { services } from "services/services";
 
 import type {
@@ -336,6 +340,20 @@ export class EvoSection {
                         desc: "The text of a highlight in the strip between “ and ”, so it stands apart from the comments.",
                         render: (setting) =>
                             this.readerToggle(setting, "readerNoteStripQuotes"),
+                    },
+                    {
+                        name: "Authors after highlights",
+                        desc: "In a group library, who made a highlight, small and faint after its text. After comments and notes the name is always shown. Kept for this vault on this device only, not synced with the settings.",
+                        render: (setting) => {
+                            setting.addToggle((toggle) => {
+                                toggle
+                                    .setValue(stripHighlightAuthors(this.plugin.app))
+                                    .onChange((value) => {
+                                        setStripHighlightAuthors(this.plugin.app, value);
+                                        notifyReaderChromeChanged();
+                                    });
+                            });
+                        },
                     },
                     {
                         name: "Highlight text strength",
