@@ -139,6 +139,8 @@ export type ChildEvents =
           index: number;
           count: number;
           back?: boolean;
+          /** ZotFlow Evo: whether it can go forward again (after going back). */
+          forward?: boolean;
       }
     /** ZotFlow Evo: an outline heading right-clicked in the note strip (x/y in the reader's document). */
     | {
@@ -285,6 +287,8 @@ export type ChildAPI = {
     setNoteStrip: (settings: ReaderNoteStrip) => Promise<boolean>;
     /** ZotFlow Evo: back to where the reader was before a jump (false: nowhere to go). */
     evoNavigateBack: () => Promise<boolean>;
+    /** ZotFlow Evo: forward again after going back (false: nowhere to go). */
+    evoNavigateForward: () => Promise<boolean>;
     /** ZotFlow Evo: to a page, a page label else its number (false: no document). */
     evoGoToPage: (value: string) => Promise<boolean>;
     /** ZotFlow Evo: opens the page field beside the strip (false: not shown there). */

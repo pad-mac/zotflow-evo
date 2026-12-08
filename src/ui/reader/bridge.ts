@@ -922,6 +922,17 @@ export class IframeReaderBridge {
         });
     }
 
+    /**
+     * ZotFlow Evo: one step back (-1) or forward (1) in the reader's own
+     * history of jumps; false when it has nowhere to go that way.
+     */
+    async evoNavigateStep(dir: -1 | 1): Promise<boolean> {
+        if (this._state !== "reader-ready" || !this.child) return false;
+        return dir < 0
+            ? this.child.evoNavigateBack()
+            : this.child.evoNavigateForward();
+    }
+
     /** ZotFlow Evo: to a page (a page label, else its number). */
     evoGoToPage(value: string) {
         return this.runAfterReaderReady(async () => {

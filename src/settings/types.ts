@@ -168,6 +168,10 @@ export interface ZotFlowSettings {
     evoFulltextWholeWords: boolean;
     /** ZotFlow Evo: sub-collections are indented under their parents in the library browser. */
     evoCollectionIndent: boolean;
+    /** ZotFlow Evo: Zotero's Recently Read under each library in the library browser. */
+    evoRecentlyRead: boolean;
+    /** ZotFlow Evo: a Recently Read of every library, after the pinned collections. */
+    evoRecentlyReadAll: boolean;
     /**
      * ZotFlow Evo: the page filter of each PDF (KOReader units), by
      * `pdfFilterKey()` ("libraryID:key", or "vault:path").
@@ -347,6 +351,8 @@ export const DEFAULT_SETTINGS: ZotFlowSettings = {
     evoFulltextMatchCase: false,
     evoFulltextWholeWords: false,
     evoCollectionIndent: true,
+    evoRecentlyRead: false,
+    evoRecentlyReadAll: false,
     readerPdfFilters: {},
     evoStripTabMode: "item-pane",
     evoOcrLanguages: ["deu", "eng"],

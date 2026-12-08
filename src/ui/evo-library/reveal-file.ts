@@ -174,11 +174,15 @@ export function canRevealFiles(): boolean {
     return Platform.isDesktopApp;
 }
 
-interface DesktopModules {
+export interface DesktopModules {
     fs: typeof import("fs");
     path: typeof import("path");
     os: typeof import("os");
-    shell: { showItemInFolder(fullPath: string): void };
+    shell: {
+        showItemInFolder(fullPath: string): void;
+        /** Resolves to an error message, empty when it opened. */
+        openPath(fullPath: string): Promise<string>;
+    };
 }
 
 /** Node's and Electron's modules (the desktop app only). */
@@ -202,81 +206,196 @@ function desktopModules(): DesktopModules {
     return { fs, path, os, shell: electron.shell };
 }
 
+type Say = (text: string, kind?: "info" | "warning") => void;
+
+const sayer: Say = (text, kind = "warning") =>
+    services.notificationService.notify(kind, text);
+
+/** Where a row's file is on this computer's disk; else why not. */
+type Located =
+    | { path: string; attachment: Attachment }
+    | { path: null; attachment: Attachment | null; why: string };
+
+async function locateItemFile(
+    libraryID: number,
+    key: string,
+    modules: DesktopModules,
+): Promise<Located> {
+    const attachment = await attachmentOf(libraryID, key);
+    if (!attachment) {
+        return { path: null, attachment: null, why: "This item has no file." };
+    }
+    const { fs, path, os } = modules;
+    const data = factsOf(attachment);
+    const shared = sharedFolderFor(
+        services.settings.evoGroupFolders,
+        attachment.libraryID,
+    );
+    const candidates = attachmentPathCandidates(
+        data,
+        attachment.key,
+        services.settings,
+        { join: (...p) => path.join(...p), home: os.homedir() },
+        shared,
+    );
+    const found = candidates.find((p) => {
+        try {
+            return fs.statSync(p).isFile();
+        } catch {
+            return false;
+        }
+    });
+    if (found) return { path: found, attachment };
+    const missing = (why: string): Located => ({
+        path: null,
+        attachment,
+        why,
+    });
+    if (data.linkMode === "linked_file") {
+        return missing(
+            data.path?.startsWith(LINKED_PREFIX) &&
+                !services.settings.linkedAttachmentBaseDir.trim()
+                ? "This linked file's path is relative to Zotero's base folder for linked files; set that folder in ZotFlow's settings."
+                : `The linked file is not on this computer: ${candidates[0] ?? data.path ?? ""}`,
+        );
+    }
+    if (candidates.length === 0) {
+        return missing("This item's file is not a file on disk (a link).");
+    }
+    if (shared?.mode === "folder") {
+        return missing(
+            `The file is not in this group's shared folder on this computer: ${candidates[0] ?? ""}`,
+        );
+    }
+    if (shared?.mode === "webdav") {
+        return missing(
+            "This group's files are on its WebDAV server; Zotero's storage folder on this computer has no copy of this one.",
+        );
+    }
+    return missing(
+        "The file is not in Zotero's storage folder on this computer (ZotFlow keeps the files it downloads in its own cache, not as files). Zotero desktop puts it there once it has synced it.",
+    );
+}
+
 /** Show the file of a row (an item or an attachment) in the system's file manager. */
 export async function revealItemFile(
     libraryID: number,
     key: string,
 ): Promise<void> {
-    const say = (text: string, kind: "info" | "warning" = "warning") =>
-        services.notificationService.notify(kind, text);
     if (!Platform.isDesktopApp) {
-        say("Showing files is available in the desktop app only.");
+        sayer("Showing files is available in the desktop app only.");
         return;
     }
     try {
-        const attachment = await attachmentOf(libraryID, key);
-        if (!attachment) {
-            say("This item has no file.", "info");
+        const modules = desktopModules();
+        const located = await locateItemFile(libraryID, key, modules);
+        if (located.path === null) {
+            sayer(located.why, located.attachment ? "warning" : "info");
             return;
         }
-        const { fs, path, os, shell } = desktopModules();
-        const data = factsOf(attachment);
-        const shared = sharedFolderFor(
-            services.settings.evoGroupFolders,
-            attachment.libraryID,
-        );
-        const candidates = attachmentPathCandidates(
-            data,
-            attachment.key,
-            services.settings,
-            { join: (...p) => path.join(...p), home: os.homedir() },
-            shared,
-        );
-        const found = candidates.find((p) => {
-            try {
-                return fs.statSync(p).isFile();
-            } catch {
-                return false;
+        modules.shell.showItemInFolder(located.path);
+    } catch (e) {
+        services.logService.error("Could not show the file", "EvoLibrary", e);
+        sayer("Could not show the file.");
+    }
+}
+
+/** The menu entry that opens a row's file in the system's app for it. */
+export const OPEN_EXTERNALLY_TITLE = "Open in default app";
+
+/**
+ * Where a copy of a file that is not on disk (only in ZotFlow's cache, or
+ * still on the server) is written to be opened: the system's temporary
+ * folder, one folder per attachment, under the file's own name. Null when
+ * the name could leave that folder.
+ */
+export function externalCopyPath(
+    tmpDir: string,
+    libraryID: number,
+    key: string,
+    filename: string | undefined,
+    join: (...parts: string[]) => string,
+): string | null {
+    const name = segment(filename);
+    const folder = segment(key);
+    if (!name || !folder || !Number.isInteger(libraryID)) return null;
+    return join(tmpDir, "zotflow-evo", `${libraryID}-${folder}`, name);
+}
+
+/**
+ * Open the file of a row (an item or an attachment) in the system's own app
+ * for it (the default PDF viewer, say). The file on disk where there is one;
+ * otherwise a copy written to the temporary folder, which is said, since
+ * changes made there stay in the copy.
+ */
+export async function openItemFileExternally(
+    libraryID: number,
+    key: string,
+    /** Node's and Electron's modules (for the tests). */
+    load: () => DesktopModules = desktopModules,
+): Promise<void> {
+    if (!Platform.isDesktopApp) {
+        sayer("Opening files in other apps is available in the desktop app only.");
+        return;
+    }
+    try {
+        const modules = load();
+        const located = await locateItemFile(libraryID, key, modules);
+        let target: string;
+        if (located.path !== null) target = located.path;
+        else {
+            const attachment = located.attachment;
+            const data = attachment ? factsOf(attachment) : {};
+            const stored =
+                data.linkMode === "imported_file" ||
+                data.linkMode === "imported_url";
+            const copyPath =
+                attachment && stored
+                    ? externalCopyPath(
+                          modules.os.tmpdir(),
+                          attachment.libraryID,
+                          attachment.key,
+                          data.filename,
+                          (...p) => modules.path.join(...p),
+                      )
+                    : null;
+            if (!attachment || !copyPath) {
+                sayer(located.why, attachment ? "warning" : "info");
+                return;
             }
-        });
-        if (found) {
-            shell.showItemInFolder(found);
-            return;
-        }
-        if (data.linkMode === "linked_file") {
-            say(
-                data.path?.startsWith(LINKED_PREFIX) &&
-                    !services.settings.linkedAttachmentBaseDir.trim()
-                    ? "This linked file's path is relative to Zotero's base folder for linked files; set that folder in ZotFlow's settings."
-                    : `The linked file is not on this computer: ${candidates[0] ?? data.path ?? ""}`,
+            const blob = await workerBridge.attachment.fileBlob(
+                attachment.libraryID,
+                attachment.key,
             );
-            return;
-        }
-        if (candidates.length === 0) {
-            say("This item's file is not a file on disk (a link).");
-            return;
-        }
-        if (shared?.mode === "folder") {
-            say(
-                `The file is not in this group's shared folder on this computer: ${candidates[0] ?? ""}`,
+            if (!blob) {
+                sayer("Could not get this item's file.");
+                return;
+            }
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            await modules.fs.promises.mkdir(modules.path.dirname(copyPath), {
+                recursive: true,
+            });
+            await modules.fs.promises.writeFile(copyPath, bytes);
+            target = copyPath;
+            sayer(
+                "Opened a copy of the file (it is not on this computer's disk); changes made in the other app stay in that copy.",
+                "info",
             );
-            return;
         }
-        if (shared?.mode === "webdav") {
-            say(
-                "This group's files are on its WebDAV server; Zotero's storage folder on this computer has no copy of this one.",
+        const error = await modules.shell.openPath(target);
+        if (error) {
+            services.logService.warn(
+                `The system could not open the file: ${error}`,
+                "EvoLibrary",
             );
-            return;
+            sayer("The system has no app to open this file.");
         }
-        say(
-            "The file is not in Zotero's storage folder on this computer (ZotFlow keeps the files it downloads in its own cache, not as files). Zotero desktop puts it there once it has synced it.",
-        );
     } catch (e) {
         services.logService.error(
-            "Could not show the file",
+            "Could not open the file in another app",
             "EvoLibrary",
             e,
         );
-        say("Could not show the file.");
+        sayer("Could not open the file.");
     }
 }

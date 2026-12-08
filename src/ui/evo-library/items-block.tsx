@@ -34,6 +34,7 @@ import {
 } from "ui/evo-library/actions";
 import { ItemTable } from "ui/evo-library/ItemTable";
 import { showItemMenu } from "ui/evo-library/menus";
+import { FilterInput } from "ui/evo-library/parts";
 import {
     useRowEditing,
     useScopeRows,
@@ -156,12 +157,10 @@ export function EmbeddedItems({
                 <span className="zotflow-evo-items-block-label" title={label}>
                     {label}
                 </span>
-                <input
-                    className="zotflow-evo-filter"
-                    type="search"
+                <FilterInput
                     placeholder="Filter"
                     value={filter}
-                    onChange={(e) => setFilter(e.target.value)}
+                    onChange={setFilter}
                     onKeyDown={(e) => {
                         e.stopPropagation();
                         if (e.key === "ArrowDown" || e.key === "Enter") {

@@ -244,6 +244,10 @@ export interface EvoItemRow {
     attachmentCount: number;
     annotationCount: number;
     tags: string[];
+    /** Recently Read (beta.38): when it was last read, in ms. */
+    lastRead?: number;
+    /** Recently Read (beta.38): the library it is in, by name. */
+    libraryName?: string;
 }
 
 export type ColumnId =
@@ -257,7 +261,9 @@ export type ColumnId =
     | "dateModified"
     | "citationKey"
     | "attachment"
-    | "annotations";
+    | "annotations"
+    | "lastRead"
+    | "library";
 
 export interface ColumnDef {
     id: ColumnId;
@@ -280,6 +286,8 @@ export const COLUMNS: readonly ColumnDef[] = [
     { id: "citationKey", label: "Citation key", width: 130 },
     { id: "attachment", label: "Attachment", width: 34, narrow: true },
     { id: "annotations", label: "Annotations", width: 44, narrow: true },
+    { id: "lastRead", label: "Last read", width: 150 },
+    { id: "library", label: "Library", width: 150 },
 ];
 
 export const DEFAULT_LIBRARY_COLUMNS: ColumnId[] = [
@@ -297,6 +305,27 @@ export const DEFAULT_COLLECTION_COLUMNS: ColumnId[] = [
     "attachment",
     "annotations",
 ];
+
+/**
+ * The columns of a Recently Read list (beta.38): the user's, with "Last
+ * read" after the title (and for every library's list "Library" after it)
+ * when they are not among them — as Zotero shows its Last Read column there.
+ */
+export function viewColumns(
+    columns: readonly ColumnId[],
+    recent: "library" | "all" | undefined,
+): ColumnId[] {
+    if (!recent) return [...columns];
+    const wanted: ColumnId[] = recent === "all" ? ["lastRead", "library"] : ["lastRead"];
+    const missing = wanted.filter((c) => !columns.includes(c));
+    const out = [...columns];
+    const at = Math.max(0, out.indexOf("title")) + 1;
+    out.splice(at, 0, ...missing);
+    return out;
+}
+
+/** The order of a Recently Read list: newest read first, fixed (as in Zotero). */
+export const RECENT_SORT: SortSpec = { column: "lastRead", descending: true };
 
 export function columnDef(id: ColumnId): ColumnDef {
     return COLUMNS.find((c) => c.id === id) ?? COLUMNS[0]!;
@@ -386,7 +415,18 @@ export function cellText(row: EvoItemRow, column: ColumnId): string {
             return row.attachment ?? "";
         case "annotations":
             return row.annotationCount ? String(row.annotationCount) : "";
+        case "lastRead":
+            return row.lastRead ? readTime(row.lastRead) : "";
+        case "library":
+            return row.libraryName ?? "";
     }
+}
+
+/** A time of reading as the table shows it: "2026-12-08 14:05" (local time). */
+export function readTime(ms: number): string {
+    const d = new Date(ms);
+    const two = (n: number) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}`;
 }
 
 export interface SortSpec {
@@ -419,6 +459,8 @@ function compareBy(column: ColumnId, a: EvoItemRow, b: EvoItemRow): number {
         }
         case "annotations":
             return a.annotationCount - b.annotationCount;
+        case "lastRead":
+            return (a.lastRead ?? 0) - (b.lastRead ?? 0);
         case "dateAdded":
         case "dateModified":
             return a[column] < b[column] ? -1 : a[column] > b[column] ? 1 : 0;

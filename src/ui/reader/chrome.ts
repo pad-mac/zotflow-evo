@@ -25,6 +25,11 @@ import type {
     ReaderNoteStrip,
 } from "types/zotero-reader";
 import type { IframeReaderBridge } from "ui/reader/bridge";
+import {
+    historyOf,
+    readerNavButtons,
+    readerStepsFirst,
+} from "ui/reader/reader-history";
 
 const ff = fireAndForgetIn("ReaderChrome");
 
@@ -427,6 +432,9 @@ class ReaderChromeControls {
      */
     private readonly backEl: HTMLElement;
     private canGoBack = false;
+    private canGoForward = false;
+    /** Applies a change of canGoBack/canGoForward to the header's arrows. */
+    private refreshNav: () => void = () => {};
     /** What was last sent to the strip, to send only changes. */
     private sentActions = "";
     private readonly withActionListener = new WeakSet<IframeReaderBridge>();
@@ -497,6 +505,26 @@ class ReaderChromeControls {
             this.backEl.remove();
             view.containerEl.removeClass("zotflow-evo-has-back");
         });
+        // Obsidian's Back and Forward take the reader's own jumps first
+        // (reader-history.ts).
+        const history = historyOf(view.leaf);
+        if (history) {
+            view.register(
+                readerStepsFirst(
+                    history,
+                    () => view.leaf.view === view,
+                    (dir) =>
+                        this.getBridge()?.evoNavigateStep(dir) ??
+                        Promise.resolve(false),
+                ),
+            );
+        }
+        const nav = readerNavButtons(view, () => ({
+            back: this.canGoBack,
+            forward: this.canGoForward,
+        }));
+        view.register(nav.undo);
+        this.refreshNav = nav.refresh;
         const win = view.containerEl.ownerDocument.defaultView ?? window;
         const resize = new win.ResizeObserver(() => this.placeBack());
         resize.observe(view.containerEl);
@@ -562,7 +590,9 @@ class ReaderChromeControls {
             this.page = { label: event.label, index: event.index, count: event.count };
             this.showPage();
             this.canGoBack = !!event.back;
+            this.canGoForward = !!event.forward;
             this.placeBack();
+            this.refreshNav();
         });
         bridge.onEventType("noteStripAction", (event) => {
             const frame = this.view.containerEl.querySelector("iframe");

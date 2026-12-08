@@ -34,9 +34,12 @@ export async function openAttachment(
     navigationInfo?: string,
 ) {
     // Update last accessed timestamp
-    workerBridge.dbHelper.updateLastAccessed(libraryID, key).catch(() => {
-        // Silent catch: timestamp update shouldn't block opening
-    });
+    workerBridge.dbHelper
+        .updateLastAccessed(libraryID, key)
+        .then(() => services.eventHub.itemRead.emit(libraryID, key))
+        .catch(() => {
+            // Silent catch: timestamp update shouldn't block opening
+        });
 
     let activeLeaf;
     const leaves = app.workspace.getLeavesOfType(ZOTERO_READER_VIEW_TYPE);

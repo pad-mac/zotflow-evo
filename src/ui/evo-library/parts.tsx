@@ -5,13 +5,20 @@
  * follows changes to the library. See FORK.md.
  */
 import { Component, MarkdownRenderer, getIconIds, setIcon } from "obsidian";
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, {
+    forwardRef,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from "react";
 
 import { services } from "services/services";
 import { setAnnotationDrag } from "ui/evo-library/actions";
 import { colorName, titleRuns } from "utils/evo-library-model";
 
 import type { DraggedAnnotation } from "ui/evo-library/actions";
+import type { InputHTMLAttributes } from "react";
 
 /** The icon of "the annotations of this collection" (Lucide; `ANNOTATIONS_ICON_FALLBACK` where missing). */
 export const ANNOTATIONS_ICON = "message-square-quote";
@@ -259,6 +266,7 @@ export function useLibraryChanges(refresh: () => void, delay = 400) {
             hub.treeChanged.subscribe(schedule),
             hub.syncFinished.subscribe(schedule),
             hub.annotationChanged.subscribe(schedule),
+            hub.itemRead.subscribe(schedule),
         ];
         return () => {
             if (timer !== null) window.clearTimeout(timer);
@@ -328,3 +336,66 @@ export function useColorFilter() {
     const clear = () => setColors(new Set());
     return { colors, toggle, clear };
 }
+
+type FilterInputProps = Omit<
+    InputHTMLAttributes<HTMLInputElement>,
+    "value" | "onChange" | "type"
+> & {
+    value: string;
+    onChange: (value: string) => void;
+    /** Added to the box round the field (its size in the toolbar). */
+    boxClassName?: string;
+};
+
+/**
+ * A filter or search field with an × that empties it while it holds text
+ * (Obsidian's own clear button, as in its search fields). The × keeps the
+ * focus in the field.
+ */
+export const FilterInput = forwardRef<HTMLInputElement, FilterInputProps>(
+    function FilterInput(
+        { value, onChange, boxClassName, className, ...rest },
+        ref,
+    ) {
+        const ownRef = useRef<HTMLInputElement | null>(null);
+        const setRef = (el: HTMLInputElement | null) => {
+            ownRef.current = el;
+            if (typeof ref === "function") ref(el);
+            else if (ref) ref.current = el;
+        };
+        return (
+            <div
+                className={
+                    "zotflow-evo-filter-box" +
+                    (value ? " has-value" : "") +
+                    (boxClassName ? " " + boxClassName : "")
+                }
+            >
+                <input
+                    {...rest}
+                    ref={setRef}
+                    className={
+                        "zotflow-evo-filter" + (className ? " " + className : "")
+                    }
+                    type="search"
+                    value={value}
+                    onChange={(e) => onChange(e.target.value)}
+                />
+                {value && (
+                    // A div, as Obsidian's own (a button would take on its
+                    // button look).
+                    <div
+                        role="button"
+                        className="search-input-clear-button zotflow-evo-filter-clear"
+                        aria-label="Clear"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                            onChange("");
+                            ownRef.current?.focus();
+                        }}
+                    />
+                )}
+            </div>
+        );
+    },
+);

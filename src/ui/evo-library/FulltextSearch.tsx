@@ -18,7 +18,7 @@ import React, {
 import { workerBridge } from "bridge";
 import { services } from "services/services";
 import { fulltextEngine } from "ui/evo-library/fulltext-engine";
-import { Icon, Title } from "ui/evo-library/parts";
+import { FilterInput, Icon, Title } from "ui/evo-library/parts";
 import {
     DEFAULT_FULLTEXT_LAYOUT,
     groupHits,
@@ -666,13 +666,12 @@ export function FulltextSearch({
                 </span>
             </div>
             <div className="zotflow-evo-toolbar">
-                <input
+                <FilterInput
                     ref={inputRef}
-                    className="zotflow-evo-filter zotflow-evo-fts-input"
-                    type="search"
+                    boxClassName="is-fts"
                     placeholder="Search the text of the documents"
                     value={query}
-                    onChange={(e) => setQuery(e.target.value)}
+                    onChange={setQuery}
                 />
                 <span
                     className={"zotflow-evo-tool" + (matchCase ? " is-on" : "")}

@@ -134,6 +134,9 @@ export class EvoLibraryView extends ItemView implements FilterableView {
                     typeof s.collectionKey === "string"
                         ? s.collectionKey
                         : null,
+                ...(s.recent === "library" || s.recent === "all"
+                    ? { recent: s.recent, collectionKey: null }
+                    : {}),
             };
         }
         await super.setState(state, result);

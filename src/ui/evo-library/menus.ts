@@ -14,7 +14,9 @@ import {
 } from "ui/evo-library/actions";
 
 import {
+    OPEN_EXTERNALLY_TITLE,
     canRevealFiles,
+    openItemFileExternally,
     revealFileTitle,
     revealItemFile,
 } from "ui/evo-library/reveal-file";
@@ -70,6 +72,14 @@ export function showItemMenu(
         );
     }
     if ((row.attachment || row.itemType === "attachment") && canRevealFiles()) {
+        menu.addItem((item) =>
+            item
+                .setTitle(OPEN_EXTERNALLY_TITLE)
+                .setIcon("external-link")
+                .onClick(
+                    () => void openItemFileExternally(row.libraryID, row.key),
+                ),
+        );
         menu.addItem((item) =>
             item
                 .setTitle(revealFileTitle())

@@ -4276,13 +4276,36 @@ body:not(.is-mobile)
     font-variant-numeric: tabular-nums;
 }
 
-.zotflow-evo-filter {
+/* The box round a filter field (FilterInput) takes its place in the toolbar;
+   the clear button (Obsidian's .search-input-clear-button) sits inside it. */
+.zotflow-evo-filter-box {
+    position: relative;
     flex: 1 1 120px;
     min-width: 80px;
     max-width: 260px;
     margin-inline-start: auto;
+}
+
+.zotflow-evo-filter {
+    display: block;
+    width: 100%;
     height: 26px;
     font-size: var(--font-ui-small);
+}
+
+/* Obsidian's own × instead of the browser's. */
+.zotflow-evo-filter::-webkit-search-cancel-button {
+    display: none;
+}
+
+.zotflow-evo-filter-box.has-value .zotflow-evo-filter {
+    padding-inline-end: 26px;
+}
+
+.zotflow-evo-filter-box .zotflow-evo-filter-clear {
+    height: 26px;
+    width: 26px;
+    inset-inline-end: 0;
 }
 
 .zotflow-evo-tool {
@@ -4417,6 +4440,8 @@ body.zotflow-evo-col-resizing * {
 .zotflow-evo-col-citationKey { flex: 0 0 var(--zotflow-evo-col-citationKey, 130px); }
 .zotflow-evo-col-attachment { flex: 0 0 var(--zotflow-evo-col-attachment, 34px); }
 .zotflow-evo-col-annotations { flex: 0 0 var(--zotflow-evo-col-annotations, 44px); }
+.zotflow-evo-col-lastRead { flex: 0 0 var(--zotflow-evo-col-lastRead, 150px); }
+.zotflow-evo-col-library { flex: 0 0 var(--zotflow-evo-col-library, 150px); }
 
 .zotflow-evo-tbody {
     position: relative;
@@ -4458,7 +4483,8 @@ body.zotflow-evo-col-resizing * {
 .zotflow-evo-td.zotflow-evo-col-year,
 .zotflow-evo-td.zotflow-evo-col-annotations,
 .zotflow-evo-td.zotflow-evo-col-dateAdded,
-.zotflow-evo-td.zotflow-evo-col-dateModified {
+.zotflow-evo-td.zotflow-evo-col-dateModified,
+.zotflow-evo-td.zotflow-evo-col-lastRead {
     font-variant-numeric: tabular-nums;
 }
 
@@ -4955,7 +4981,7 @@ body.zotflow-evo-col-resizing * {
     height: 12px;
 }
 
-.zotflow-evo-filter.zotflow-evo-fts-input {
+.zotflow-evo-filter-box.is-fts {
     max-width: none;
     margin-inline-start: 0;
 }
@@ -5084,7 +5110,9 @@ body.zotflow-evo-col-resizing * {
 .zotflow-evo-coll-icon {
     display: inline-flex;
     flex: none;
-    margin-inline-end: 4px;
+    /* Only the row's gap after it (beta.38: was 4px more), the same step as
+       from the arrow to the icon; the glyph's own margin does the rest. */
+    margin-inline-end: 0;
     color: var(--text-muted);
 }
 
@@ -5500,7 +5528,7 @@ body.minimal-focus-mode
     text-overflow: ellipsis;
 }
 
-.zotflow-evo-items-block .zotflow-evo-filter {
+.zotflow-evo-items-block .zotflow-evo-filter-box {
     flex: 1 1 120px;
     min-width: 80px;
 }

@@ -34,6 +34,7 @@ import { ITEM_TYPE_CREATORS, ITEM_TYPE_FIELDS } from "types/zotero-csl-schema";
 import { makeCitationKey, uniqueCitationKey } from "utils/evo-citekey";
 import { sharedFolderFor } from "utils/evo-shared-folder";
 import { sectionAnnotation } from "utils/evo-book-section";
+import { lastReadOf, readCutoff, recentItems } from "utils/evo-recently-read";
 
 import type { LibraryService } from "./library";
 import type { IParentProxy } from "bridge/types";
@@ -84,6 +85,12 @@ export interface EvoScope {
      * `collectionKey` are then not used.
      */
     creator?: string;
+    /**
+     * ZotFlow Evo (beta.38): Zotero's Recently Read — of the library
+     * (`"library"`), or of every library (`"all"`; `libraryID` is then not
+     * used). `collectionKey` is then null.
+     */
+    recent?: "library" | "all";
 }
 
 /** An attachment as the details pane lists it. */
@@ -137,6 +144,19 @@ const collator = new Intl.Collator(undefined, {
     numeric: true,
     sensitivity: "base",
 });
+
+/** Items by library, in the order they came. */
+function groupByLibrary(
+    items: AnyIDBZoteroItem[],
+): Map<number, AnyIDBZoteroItem[]> {
+    const out = new Map<number, AnyIDBZoteroItem[]>();
+    for (const item of items) {
+        const list = out.get(item.libraryID) ?? [];
+        list.push(item);
+        out.set(item.libraryID, list);
+    }
+    return out;
+}
 
 function creatorsOf(item: AnyIDBZoteroItem): CreatorFacts[] {
     const creators = (item.raw?.data as { creators?: unknown } | undefined)
@@ -1028,18 +1048,73 @@ export class EvoLibraryService {
         });
     }
 
+    /**
+     * Each list's cutoff once it has one (by library id, or "all"): as in
+     * Zotero, kept for the session, so what was read early in it stays
+     * listed while newer reads come in.
+     */
+    private readCutoffs = new Map<number | "all", number>();
+
+    /**
+     * The items of Recently Read, with when each was last read. Zotero's
+     * query: attachments read since the cutoff, listed under their parent
+     * (or themselves when they have none), neither in the trash.
+     */
+    private async recentlyRead(
+        scope: EvoScope,
+    ): Promise<AnyIDBZoteroItem[]> {
+        const all = scope.recent === "all";
+        const ids = all
+            ? await this.library.getActiveLibraryIDs()
+            : [scope.libraryID];
+        const attachments = await db.items
+            .where(["libraryID", "itemType", "trashed"])
+            .anyOf(getCombinations([ids, ["attachment"], [0]]))
+            .toArray();
+        const entries = attachments
+            .map((a) => ({
+                libraryID: a.libraryID,
+                topKey: a.parentItem || a.key,
+                at: lastReadOf(a),
+            }))
+            .filter((e) => e.at > 0);
+        const slot = all ? "all" : scope.libraryID;
+        let cutoff = this.readCutoffs.get(slot);
+        if (cutoff === undefined) {
+            const found = readCutoff(entries);
+            if (found === null) return [];
+            cutoff = found;
+            this.readCutoffs.set(slot, cutoff);
+        }
+        const recent = recentItems(entries, cutoff);
+        const found = await db.items.bulkGet(
+            [...recent.values()].map((r) => [r.libraryID, r.key]),
+        );
+        const notesAccess = new Map<number, boolean>();
+        for (const id of ids)
+            notesAccess.set(id, await this.library.hasNotesAccess(id));
+        return found.filter(
+            (i): i is AnyIDBZoteroItem =>
+                !!i &&
+                i.trashed === 0 &&
+                !i.parentItem &&
+                (notesAccess.get(i.libraryID) || i.itemType !== "note"),
+        );
+    }
+
     /** The rows of the library table for a scope, unsorted. */
     async listItems(scope: EvoScope): Promise<EvoItemRow[]> {
+        if (scope.recent) {
+            const items = await this.recentlyRead(scope);
+            const rows: EvoItemRow[] = [];
+            for (const [libraryID, list] of groupByLibrary(items))
+                rows.push(...(await this.rowsOf(libraryID, list)));
+            return rows;
+        }
         if (scope.creator !== undefined) {
             const items = await this.creatorItems(scope.creator);
-            const byLibrary = new Map<number, AnyIDBZoteroItem[]>();
-            for (const item of items) {
-                const list = byLibrary.get(item.libraryID) ?? [];
-                list.push(item);
-                byLibrary.set(item.libraryID, list);
-            }
             const rows: EvoItemRow[] = [];
-            for (const [libraryID, list] of byLibrary)
+            for (const [libraryID, list] of groupByLibrary(items))
                 rows.push(...(await this.rowsOf(libraryID, list)));
             return rows;
         }
@@ -1082,6 +1157,7 @@ export class EvoLibraryService {
             libraryID,
             items,
         );
+        const libraryName = await this.libraryName(libraryID);
         return items.map((item) => {
             // A standalone PDF is its own attachment.
             const attachments =
@@ -1114,8 +1190,18 @@ export class EvoLibraryService {
                     0,
                 ),
                 tags: item.searchTags ?? [],
+                lastRead: Math.max(0, ...attachments.map(lastReadOf)),
+                libraryName,
             };
         });
+    }
+
+    /** A library's name as the left pane shows it. */
+    private async libraryName(libraryID: number): Promise<string> {
+        const lib = await db.libraries.get(libraryID);
+        return lib?.type === "user"
+            ? "My Library"
+            : lib?.name || `Library ${libraryID}`;
     }
 
     /** The details pane for one item. */

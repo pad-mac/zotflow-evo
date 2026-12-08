@@ -211,6 +211,22 @@ export class EvoSection {
                         },
                     },
                     {
+                        name: "Recently Read in each library",
+                        desc: "As in Zotero: first under each library in the library browser's left pane, the items with an attachment read within two weeks of the library's latest read, newest first. Read: opened here, or (My Library) in Zotero; reads in Zotero of a group's items are not known here.",
+                        control: {
+                            type: "toggle",
+                            key: "evoRecentlyRead",
+                        },
+                    },
+                    {
+                        name: "Recently Read of all libraries",
+                        desc: "One list of every library's recently read items, at the end of the pinned collections, with a column naming each item's library.",
+                        control: {
+                            type: "toggle",
+                            key: "evoRecentlyReadAll",
+                        },
+                    },
+                    {
                         name: "Anna's Archive key",
                         desc: "Your member key (Account page). With it, the paperclip button of a web viewer pane gets the file of the book open there through the member API; without it, ZotFlow takes the file from the page (open the fast download or Anna's viewer first). Kept in Obsidian's secret storage, not in the plugin's settings file.",
                         render: (setting) => {

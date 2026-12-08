@@ -58,6 +58,17 @@ export class EventHub {
     public readonly collectionsChanged = new EventBus<
         [changes: CollectionChange[]]
     >();
+
+    /**
+     * ZotFlow Evo (beta.38): an attachment was opened, and its time of
+     * reading recorded (Recently Read, the "Last read" column).
+     */
+    public readonly itemRead = new EventBus<
+        [libraryID: number, key: string]
+    >();
+
+    /** ZotFlow Evo (beta.38): the settings were saved (views that show a setting re-read it). */
+    public readonly settingsSaved = new EventBus<[]>();
 }
 
 /** One collection whose contents or own fields changed. */

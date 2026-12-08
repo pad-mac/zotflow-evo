@@ -8,7 +8,9 @@
  * onto a library to its top level. Items dropped on a collection are added
  * to it (with Shift held, moved there from the collection shown). Under each
  * library its trash: the trashed items, and the trashed collections to
- * restore. See FORK.md.
+ * restore. Optional (settings): Zotero's Recently Read first under each
+ * library, and one of every library at the end of the pinned ones. See
+ * FORK.md.
  */
 import React, { useEffect, useRef, useState } from "react";
 
@@ -43,6 +45,11 @@ export interface CollectionTarget {
     trash?: boolean;
     /** A collection that is in the trash. */
     trashed?: boolean;
+    /**
+     * Recently Read (`collectionKey` null): of the library, or of every
+     * library (`libraryID` 0).
+     */
+    recent?: "library" | "all";
 }
 
 export interface CollectionPaneProps {
@@ -92,6 +99,8 @@ export interface CollectionPaneProps {
     ) => void;
     /** Sub-collections indented under their parents (setting). */
     indent: boolean;
+    /** Which Recently Read rows are shown (settings). */
+    recentlyRead: { library: boolean; all: boolean };
     /** A collection being created: where (its name is typed in its row). */
     creating: { libraryID: number; parentKey: string | null } | null;
     /** The new collection's name, or null when it was given up. */
@@ -188,6 +197,7 @@ export function CollectionPane({
     renaming,
     onRenamed,
     indent,
+    recentlyRead,
     creating,
     onCreated,
 }: CollectionPaneProps) {
@@ -510,11 +520,50 @@ export function CollectionPane({
         };
     }
 
-    const isCurrent = (libraryID: number, key: string | null, trash = false) =>
+    const isCurrent = (
+        libraryID: number,
+        key: string | null,
+        trash = false,
+        recent?: "library" | "all",
+    ) =>
         !!scope &&
-        scope.libraryID === libraryID &&
-        scope.collectionKey === key &&
-        !!scope.trash === trash;
+        scope.recent === recent &&
+        (recent === "all" ||
+            (scope.libraryID === libraryID &&
+                scope.collectionKey === key &&
+                !!scope.trash === trash));
+
+    /** Recently Read: of a library (first under it), or of all (`libraryID` 0). */
+    function renderRecent(libraryID: number, all: boolean): React.ReactNode {
+        const recent = all ? "all" : "library";
+        return (
+            <div
+                key={`recent:${all ? "all" : libraryID}`}
+                className={
+                    "zotflow-evo-coll is-recent" +
+                    (isCurrent(libraryID, null, false, recent)
+                        ? " is-current"
+                        : "")
+                }
+                style={{ "--zotflow-evo-depth": 0 } as React.CSSProperties}
+                title={
+                    all
+                        ? "Recently read, in every library"
+                        : "Recently read"
+                }
+                onClick={() =>
+                    onSelect({ libraryID, collectionKey: null, recent })
+                }
+                onContextMenu={(e) => e.preventDefault()}
+            >
+                <span className="zotflow-evo-coll-toggle is-empty" />
+                <span className="zotflow-evo-coll-icon">
+                    <Icon name="history" fallback="clock" />
+                </span>
+                <span className="zotflow-evo-coll-name">Recently Read</span>
+            </div>
+        );
+    }
 
     function renderCollection(
         node: EvoCollectionNode,
@@ -722,7 +771,7 @@ export function CollectionPane({
 
     return (
         <div className="zotflow-evo-colls" role="tree" ref={rootRef}>
-            {pinnedNodes.length > 0 && (
+            {(pinnedNodes.length > 0 || recentlyRead.all) && (
                 <div className="zotflow-evo-lib is-pinned">
                     {pinnedNodes.map((node, i) =>
                         renderCollection(
@@ -733,6 +782,7 @@ export function CollectionPane({
                             pinnedOrder,
                         ),
                     )}
+                    {recentlyRead.all && renderRecent(0, true)}
                 </div>
             )}
             {libraries.map((lib, index) => {
@@ -804,6 +854,9 @@ export function CollectionPane({
                                 />
                             )}
                         </div>
+                        {!closed &&
+                            recentlyRead.library &&
+                            renderRecent(lib.libraryID, false)}
                         {!closed &&
                             creating?.libraryID === lib.libraryID &&
                             creating.parentKey === null &&

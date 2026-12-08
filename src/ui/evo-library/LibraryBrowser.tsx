@@ -45,6 +45,7 @@ import {
 import {
     ANNOTATIONS_ICON,
     ANNOTATIONS_ICON_FALLBACK,
+    FilterInput,
     Icon,
     useLibraryChanges,
 } from "ui/evo-library/parts";
@@ -59,7 +60,12 @@ import {
     useSelection,
     useTableSettings,
 } from "ui/evo-library/useItems";
-import { PINNED_SIBLINGS, collectionId } from "utils/evo-library-model";
+import {
+    PINNED_SIBLINGS,
+    RECENT_SORT,
+    collectionId,
+    viewColumns,
+} from "utils/evo-library-model";
 
 import type { App, WorkspaceLeaf } from "obsidian";
 import type { CollectionTarget } from "ui/evo-library/CollectionPane";
@@ -91,9 +97,11 @@ function findName(
     target: BrowserTarget | null,
 ): string {
     if (!target) return "";
+    if (target.recent === "all") return "Recently Read";
     const lib = libraries.find((l) => l.libraryID === target.libraryID);
     if (!lib) return "";
     if (target.trash) return `Trash — ${lib.name}`;
+    if (target.recent) return `Recently Read — ${lib.name}`;
     if (target.collectionKey === null) return lib.name;
     const walk = (nodes: EvoCollectionNode[]): string | null => {
         for (const n of nodes) {
@@ -104,6 +112,14 @@ function findName(
         return null;
     };
     return walk(lib.collections) ?? walk(lib.trashedCollections ?? []) ?? "";
+}
+
+/** Which Recently Read lists are shown (settings). */
+function readRecentSettings() {
+    return {
+        library: !!services.settings.evoRecentlyRead,
+        all: !!services.settings.evoRecentlyReadAll,
+    };
 }
 
 function saveSettings() {
@@ -180,6 +196,20 @@ export function LibraryBrowser({
     const [orders, setOrders] = useState<Record<string, string[]>>(() => ({
         ...(services.settings.evoCollectionOrder ?? {}),
     }));
+    const [recentlyRead, setRecentlyRead] = useState(readRecentSettings);
+    useEffect(
+        () =>
+            services.eventHub.settingsSaved.subscribe(() =>
+                setRecentlyRead((current) => {
+                    const next = readRecentSettings();
+                    return next.library === current.library &&
+                        next.all === current.all
+                        ? current
+                        : next;
+                }),
+            ),
+        [],
+    );
     const [renaming, setRenaming] = useState<string | null>(null);
     const [creating, setCreating] = useState<{
         libraryID: number;
@@ -199,7 +229,8 @@ export function LibraryBrowser({
                 setTarget((current) => {
                     if (
                         current &&
-                        list.some((l) => l.libraryID === current.libraryID)
+                        (current.recent === "all" ||
+                            list.some((l) => l.libraryID === current.libraryID))
                     )
                         return current;
                     return list[0]
@@ -259,21 +290,45 @@ export function LibraryBrowser({
             target
                 ? {
                       libraryID: target.libraryID,
-                      collectionKey: target.trash ? null : target.collectionKey,
+                      collectionKey:
+                          target.trash || target.recent
+                              ? null
+                              : target.collectionKey,
                       subcollections,
                       trash: !!target.trash,
+                      ...(target.recent ? { recent: target.recent } : {}),
                   }
                 : null,
         [target, subcollections],
     );
     const { rows, loading } = useScopeRows(scope);
+    // A Recently Read list goes back to its library when its setting is turned off.
+    useEffect(() => {
+        if (!target?.recent) return;
+        const on =
+            target.recent === "all" ? recentlyRead.all : recentlyRead.library;
+        if (on) return;
+        const first = libraries[0];
+        setTarget(
+            target.recent === "library"
+                ? { libraryID: target.libraryID, collectionKey: null }
+                : first
+                  ? { libraryID: first.libraryID, collectionKey: null }
+                  : null,
+        );
+    }, [target, recentlyRead, libraries]);
     const fileDrop = useFileDrop(
-        scope && !scope.trash
+        scope && !scope.trash && !scope.recent
             ? { libraryID: scope.libraryID, collectionKey: scope.collectionKey }
             : null,
     );
     const table = useTableSettings("library");
-    const sel = useSelection(rows, filter, table.sort);
+    const recent = scope?.recent;
+    const columns = useMemo(
+        () => viewColumns(table.columns, recent),
+        [table.columns, recent],
+    );
+    const sel = useSelection(rows, filter, recent ? RECENT_SORT : table.sort);
     const editing = useRowEditing(scope, sel, bodyRef);
 
     const focused = sel.shown.find((r) => r.key === sel.focusKey) ?? null;
@@ -384,15 +439,16 @@ export function LibraryBrowser({
             sel.selected.has(row.key) && sel.selectedRows.length > 1
                 ? sel.selectedRows
                 : [row];
-        const from = scope && !scope.trash ? scope.collectionKey : null;
+        const from =
+            scope && !scope.trash && !scope.recent ? scope.collectionKey : null;
         if (!setItemsDrag(event.dataTransfer, items, from))
             event.preventDefault();
     };
 
     const name = findName(libraries, target);
     useEffect(() => {
-        // The trash is no place to save new items to.
-        if (target && name && !target.trash)
+        // The trash is no place to save new items to, nor Recently Read.
+        if (target && name && !target.trash && !target.recent)
             publishScope({
                 libraryID: target.libraryID,
                 collectionKey: target.collectionKey,
@@ -400,6 +456,8 @@ export function LibraryBrowser({
             });
     }, [target, name]);
     const inTrash = !!scope?.trash;
+    /** The trash and Recently Read: no annotations or full text of "here". */
+    const special = inTrash || !!recent;
 
     return (
         <div
@@ -512,6 +570,7 @@ export function LibraryBrowser({
                         })
                     }
                     indent={services.settings.evoCollectionIndent !== false}
+                    recentlyRead={recentlyRead}
                     onDropFiles={dropFilesOn}
                     onDropItems={(items, collection, move) =>
                         void (move && items.fromCollection
@@ -566,13 +625,11 @@ export function LibraryBrowser({
                     <span className="zotflow-evo-toolbar-count">
                         {loading ? "…" : sel.shown.length}
                     </span>
-                    <input
+                    <FilterInput
                         ref={filterRef}
-                        className="zotflow-evo-filter"
-                        type="search"
                         placeholder="Filter"
                         value={filter}
-                        onChange={(e) => setFilter(e.target.value)}
+                        onChange={setFilter}
                         onKeyDown={(e) => {
                             if (e.key === "ArrowDown" || e.key === "Enter") {
                                 e.preventDefault();
@@ -584,31 +641,35 @@ export function LibraryBrowser({
                             }
                         }}
                     />
-                    <span
-                        className="zotflow-evo-tool"
-                        title="Sort by"
-                        onClick={(e) =>
-                            showSortMenu(
-                                e.nativeEvent,
-                                table.sort,
-                                table.setSort,
-                            )
-                        }
-                    >
-                        <Icon name="arrow-up-down" fallback="arrow-down" />
-                    </span>
-                    <span
-                        className={
-                            "zotflow-evo-tool" +
-                            (subcollections ? " is-on" : "")
-                        }
-                        title="Show items from sub-collections"
-                        aria-pressed={subcollections}
-                        onClick={() => setSub(!subcollections)}
-                    >
-                        <Icon name="folder-tree" />
-                    </span>
-                    {!inTrash && (
+                    {!recent && (
+                        <span
+                            className="zotflow-evo-tool"
+                            title="Sort by"
+                            onClick={(e) =>
+                                showSortMenu(
+                                    e.nativeEvent,
+                                    table.sort,
+                                    table.setSort,
+                                )
+                            }
+                        >
+                            <Icon name="arrow-up-down" fallback="arrow-down" />
+                        </span>
+                    )}
+                    {!recent && (
+                        <span
+                            className={
+                                "zotflow-evo-tool" +
+                                (subcollections ? " is-on" : "")
+                            }
+                            title="Show items from sub-collections"
+                            aria-pressed={subcollections}
+                            onClick={() => setSub(!subcollections)}
+                        >
+                            <Icon name="folder-tree" />
+                        </span>
+                    )}
+                    {!special && (
                         <span
                             className="zotflow-evo-tool"
                             title="Show the annotations of this collection"
@@ -622,7 +683,7 @@ export function LibraryBrowser({
                             />
                         </span>
                     )}
-                    {!inTrash && (
+                    {!special && (
                         <span
                             className="zotflow-evo-tool"
                             title="Search the full text of the documents here"
@@ -656,9 +717,9 @@ export function LibraryBrowser({
                 </div>
                 <ItemTable
                     rows={sel.shown}
-                    columns={table.columns}
+                    columns={columns}
                     widths={table.widths}
-                    sort={table.sort}
+                    sort={recent ? RECENT_SORT : table.sort}
                     selected={sel.selected}
                     focusKey={sel.focusKey}
                     prompt={editing.prompt}
@@ -670,10 +731,22 @@ export function LibraryBrowser({
                               ? "Nothing matches the filter."
                               : inTrash
                                 ? "The trash is empty."
-                                : "No items."
+                                : recent
+                                  ? "Nothing read yet."
+                                  : "No items."
                     }
-                    onSort={table.toggleSort}
-                    onColumns={table.setColumns}
+                    onSort={recent ? () => {} : table.toggleSort}
+                    onColumns={(next) =>
+                        table.setColumns(
+                            // The columns a Recently Read list adds are not
+                            // kept for the other views unless they were there.
+                            next.filter(
+                                (c) =>
+                                    table.columns.includes(c) ||
+                                    !columns.includes(c),
+                            ),
+                        )
+                    }
                     onWidths={table.setWidths}
                     onSelect={sel.select}
                     onSelectAll={sel.selectAll}

@@ -31,6 +31,7 @@ import { showItemMenu, showSortMenu } from "ui/evo-library/menus";
 import {
     ANNOTATIONS_ICON,
     ANNOTATIONS_ICON_FALLBACK,
+    FilterInput,
     Icon,
     useLibraryChanges,
 } from "ui/evo-library/parts";
@@ -183,13 +184,11 @@ export function CollectionTab({
                 {name}
             </div>
             <div className="zotflow-evo-toolbar">
-                <input
+                <FilterInput
                     ref={filterRef}
-                    className="zotflow-evo-filter"
-                    type="search"
                     placeholder="Filter"
                     value={filter}
-                    onChange={(e) => setFilter(e.target.value)}
+                    onChange={setFilter}
                     onKeyDown={(e) => {
                         if (e.key === "ArrowDown" || e.key === "Enter") {
                             e.preventDefault();
