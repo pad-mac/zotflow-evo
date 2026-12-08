@@ -209,6 +209,58 @@ describe("EvoLibraryService", () => {
     });
 });
 
+describe("ZotFlow Evo (beta.40): who made an annotation, in group libraries", () => {
+    async function inGroup(key: string, itemType: string, parentItem: string | undefined, data: Record<string, unknown>, meta: Record<string, unknown>) {
+        const r = raw(key, { itemType, ...(parentItem ? { parentItem } : {}), ...data }, GROUP);
+        (r as unknown as { meta: Record<string, unknown> }).meta = meta;
+        await seedItem({
+            libraryID: GROUP,
+            key,
+            itemType,
+            ...(parentItem ? { parentItem } : {}),
+            title: itemType === "book" ? "Group book" : "",
+            collections: itemType === "book" ? ["GRP00001"] : [],
+            raw: r,
+        } as Partial<AnyIDBZoteroItem> & { libraryID: number; key: string });
+    }
+    const highlight = (extra: Record<string, unknown> = {}) => ({
+        annotationType: "highlight",
+        annotationText: "marked",
+        annotationComment: "",
+        annotationColor: "#ffd400",
+        annotationPageLabel: "1",
+        annotationSortIndex: "00000|000000|00000",
+        annotationPosition: JSON.stringify({ pageIndex: 0, rects: [] }),
+        annotationAuthorName: "",
+        ...extra,
+    });
+
+    test("the item pane and the annotation browser get the creator's name, or a stored one", async () => {
+        await inGroup("GBOOK001", "book", undefined, { title: "Group book", collections: ["GRP00001"] }, {});
+        await inGroup("GPDF0001", "attachment", "GBOOK001", { contentType: "application/pdf", linkMode: "imported_file", title: "f" }, {});
+        await inGroup("GANN0001", "annotation", "GPDF0001", highlight(), { createdByUser: { id: 5, username: "rschell", name: "Ralf" } });
+        // Stored with the annotation (made in ZotFlow before beta.40).
+        await inGroup("GANN0002", "annotation", "GPDF0001", highlight({ annotationAuthorName: "m.weber" }), { createdByUser: { id: 6, username: "mw" } });
+
+        const d = (await service.itemDetails(GROUP, "GBOOK001"))!;
+        expect(Object.fromEntries(d.annotations.map((a) => [a.id, a.author]))).toEqual({ GANN0001: "rschell", GANN0002: "m.weber" });
+
+        const browser = await service.collectionAnnotations({ libraryID: GROUP, collectionKey: "GRP00001", subcollections: false });
+        expect(Object.fromEntries(browser.annotations.map((a) => [a.id, a.author]))).toEqual({ GANN0001: "rschell", GANN0002: "m.weber" });
+    });
+
+    test("in My Library no name, not even one stored (imported from a PDF)", async () => {
+        await book("BOOK0001", { collections: ["TOP00001"] });
+        await attachment("PDF00001", "BOOK0001", "application/pdf");
+        await annotation("ANN00001", "PDF00001", { annotationAuthorName: "Acrobat User" });
+
+        const d = (await service.itemDetails(USER_ID, "BOOK0001"))!;
+        expect(d.annotations.map((a) => a.author)).toEqual([""]);
+        const browser = await service.collectionAnnotations({ libraryID: USER_ID, collectionKey: "TOP00001", subcollections: false });
+        expect(browser.annotations.map((a) => a.author)).toEqual([""]);
+    });
+});
+
 describe("ZotFlow Evo: the images the image tab steps through", () => {
     async function image(key: string, title: string, parentItem?: string, trashed = 0) {
         await seedItem({

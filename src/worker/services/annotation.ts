@@ -116,9 +116,14 @@ export class AnnotationService {
         const zoteroDate = toZoteroDate(new Date().toISOString());
 
         for (const json of annotations) {
-            const annotationData = annotationItemFromJSON(
-                json,
-            );
+            // As Zotero's reader (xpcom/reader.js): the reader's name for
+            // the user is not stored with the annotation. In a group the
+            // name shown comes from its creator (`createdByUser`); a stored
+            // annotationAuthorName is for annotations imported from a PDF.
+            const annotationData = annotationItemFromJSON({
+                ...json,
+                authorName: undefined,
+            });
             const key = json.id;
             const existing = existingMap.get(key);
             const isVisual =

@@ -16,6 +16,8 @@ import React, {
 import { services } from "services/services";
 import { setAnnotationDrag } from "ui/evo-library/actions";
 import { colorName, titleRuns } from "utils/evo-library-model";
+import { cssString } from "utils/evo-annotation-author";
+import { localPrefsChanged, stripHighlightAuthors } from "utils/evo-local-prefs";
 
 import type { DraggedAnnotation } from "ui/evo-library/actions";
 import type { InputHTMLAttributes } from "react";
@@ -128,6 +130,24 @@ export function Markdown({ text }: { text: string }) {
 export interface CardAnnotation extends DraggedAnnotation {
     /** The top-level item. */
     itemKey: string;
+    /** In a group library, who made it; "" or missing elsewhere. */
+    author?: string;
+}
+
+/**
+ * Whether names go after highlights too ("Authors after highlights", kept
+ * for this vault on this device); follows the setting while shown.
+ */
+export function useHighlightAuthors(): boolean {
+    const [on, setOn] = useState(() => stripHighlightAuthors(services.app));
+    useEffect(
+        () =>
+            localPrefsChanged.subscribe(() =>
+                setOn(stripHighlightAuthors(services.app)),
+            ),
+        [],
+    );
+    return on;
 }
 
 /**
@@ -149,6 +169,10 @@ export function AnnotationCard({
 }) {
     const text = (annotation.text ?? "").trim();
     const comment = (annotation.comment ?? "").trim();
+    // In a group library: who made it, after the comment; after what was
+    // marked only with the setting and no comment (one name per annotation).
+    const author = (annotation.author ?? "").trim();
+    const highlightAuthors = useHighlightAuthors();
     const page = annotation.pageLabel ? (
         <span className="zotflow-evo-card-page">{annotation.pageLabel}</span>
     ) : null;
@@ -222,6 +246,14 @@ export function AnnotationCard({
                         <div className="zotflow-evo-card-text">
                             {page}
                             {text}
+                            {author && highlightAuthors && !comment && (
+                                <span
+                                    className="zotflow-evo-card-author"
+                                    aria-hidden="true"
+                                >
+                                    {author}
+                                </span>
+                            )}
                         </div>
                     </div>
                 )}
@@ -231,7 +263,23 @@ export function AnnotationCard({
                         draggable
                         onDragStart={(e) => drag(e, "comment")}
                     >
-                        <div className="zotflow-evo-card-text">
+                        <div
+                            className={
+                                "zotflow-evo-card-text" +
+                                (author ? " has-author" : "")
+                            }
+                            // After the comment's last line, as
+                            // pseudo-content: selecting, copying and
+                            // dragging the comment leave it out.
+                            style={
+                                author
+                                    ? ({
+                                          "--zotflow-evo-author":
+                                              cssString(author),
+                                      } as React.CSSProperties)
+                                    : undefined
+                            }
+                        >
                             {!text && page}
                             <Markdown text={comment} />
                         </div>

@@ -5,7 +5,12 @@
  * `utils/device-paths.ts`. See FORK.md.
  */
 
+import { EventBus } from "services/event-bus";
+
 import type { LocalStore } from "utils/device-paths";
+
+/** Fired when a choice here is changed (the panes draw names anew). */
+export const localPrefsChanged = new EventBus<[]>();
 
 /** Authors after highlights in the note strip (after comments: always). */
 export const STRIP_HIGHLIGHT_AUTHORS_KEY = "zotflow-evo-strip-highlight-authors";
@@ -26,4 +31,5 @@ export function setStripHighlightAuthors(
 ) {
     // null takes the key out: off is the default.
     store.saveLocalStorage(STRIP_HIGHLIGHT_AUTHORS_KEY, on ? "1" : null);
+    localPrefsChanged.emit();
 }

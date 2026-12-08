@@ -580,6 +580,8 @@ export interface EvoCollectionAnnotation {
     sortIndex?: string;
     tags: string[];
     dateAdded: string;
+    /** In a group library, who made it (`shownAnnotationAuthor()`); "" elsewhere. */
+    author?: string;
 }
 
 /** What the annotation browser knows of each item. */

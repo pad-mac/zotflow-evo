@@ -152,15 +152,63 @@ describe("annotationItemFromJSON: field mapping", () => {
         );
     });
 
-    it("keeps an author name the reader supplied", async () => {
+    it("does not store the reader's name for the user (as Zotero's reader, beta.40)", async () => {
         const attachment = await h.seedAttachment("ATTACH01");
         await h.service.saveAnnotations(attachment, h.keyInfo, [
             makeAnnotationJson("ANNO0001", { authorName: "Ada Lovelace" }),
         ]);
 
         expect((await h.getRow("ANNO0001"))!.raw.data.annotationAuthorName).toBe(
-            "Ada Lovelace",
+            "",
         );
+    });
+
+    it("in a group, an annotation made here reads back with its creator's name, authoritative", async () => {
+        h = await createAnnotationHarness({ withGroup: true });
+        const attachment = await h.seedAttachment("ATTACH01", {
+            libraryID: GROUP_ID,
+            libraryType: "group",
+        });
+        // The reader of a group library gives new annotations the user's name.
+        await h.service.saveAnnotations(attachment, h.keyInfo, [
+            makeAnnotationJson("ANNO0001", {
+                authorName: "test-user",
+                isAuthorNameAuthoritative: true,
+            }),
+        ]);
+
+        const [back] = await h.service.getAnnotations(attachment, API_KEY);
+        expect(back).toMatchObject({
+            authorName: "test-user",
+            isAuthorNameAuthoritative: true,
+        });
+    });
+
+    it("an edit from the reader clears a name stored before (as Zotero)", async () => {
+        h = await createAnnotationHarness({ withGroup: true });
+        const attachment = await h.seedAttachment("ATTACH01", {
+            libraryID: GROUP_ID,
+            libraryType: "group",
+        });
+        await h.seedAnnotation("ANNO0001", "ATTACH01", {
+            libraryID: GROUP_ID,
+            authorName: "test-user",
+            createdByUser: { id: 1, username: "test-user", name: "Test User" },
+        });
+        await h.service.saveAnnotations(attachment, h.keyInfo, [
+            makeAnnotationJson("ANNO0001", {
+                authorName: "test-user",
+                comment: "changed",
+            }),
+        ]);
+
+        const row = await h.getRow("ANNO0001", GROUP_ID);
+        expect(row!.raw.data.annotationAuthorName).toBe("");
+        const [back] = await h.service.getAnnotations(attachment, API_KEY);
+        expect(back).toMatchObject({
+            authorName: "test-user",
+            isAuthorNameAuthoritative: true,
+        });
     });
 
     it.each(["highlight", "underline"] as const)(

@@ -238,6 +238,26 @@ function useItemOutline(
     return outline;
 }
 
+/**
+ * Folded abstracts, per view (one tab): kept while the tab is open, also
+ * when another item is shown in it; not shared with other tabs, not saved,
+ * gone when the tab is closed (beta.40).
+ */
+const foldedAbstracts = new WeakMap<object, boolean>();
+
+function useAbstractFold(leaf: WorkspaceLeaf | undefined): [boolean, () => void] {
+    const owner: object | undefined = leaf?.view ?? leaf;
+    const [folded, setFolded] = useState(() =>
+        owner ? (foldedAbstracts.get(owner) ?? false) : false,
+    );
+    const toggle = () => {
+        const next = !folded;
+        if (owner) foldedAbstracts.set(owner, next);
+        setFolded(next);
+    };
+    return [folded, toggle];
+}
+
 export function ItemDetails({
     app,
     leaf,
@@ -252,6 +272,7 @@ export function ItemDetails({
     // Editing stays on while the selection moves, until the button again.
     const [editing, setEditing] = useState(false);
     const [outlineOn, toggleOutline] = useOutlineShown();
+    const [abstractFolded, toggleAbstract] = useAbstractFold(leaf);
     const annotations = details?.annotations;
     // The outline is that of the one PDF the annotations are of.
     const outlinePdf = useMemo(() => {
@@ -332,6 +353,7 @@ export function ItemDetails({
         comment: a.comment,
         color: a.color,
         pageLabel: a.pageLabel,
+        author: a.author,
     }));
     const placements = new Map(
         details.annotations.map((a) => [a.id, placementOf(a.position)]),
@@ -378,6 +400,61 @@ export function ItemDetails({
         details.attachments[0]?.kind === "image"
             ? details.attachments[0]
             : null;
+    // The pane's hover tools: a row of their own, or, while the abstract is
+    // folded, in its header's row (beta.40: no empty row under it).
+    const toolsInAbstract = !editing && !!details.abstract && abstractFolded;
+    const tools = (
+        <>
+            {details.itemType !== "note" && (
+                <span
+                    className={
+                        "zotflow-evo-tool zotflow-evo-details-edit" +
+                        (editing ? " is-on" : "")
+                    }
+                    role="button"
+                    tabIndex={0}
+                    title={editing ? "Done editing" : "Edit the item's data"}
+                    aria-pressed={editing}
+                    onClick={() => setEditing((on) => !on)}
+                    onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setEditing((on) => !on);
+                        }
+                    }}
+                >
+                    <Icon name="pencil" />
+                </span>
+            )}
+            {outlinePdf && (
+                <span
+                    className="zotflow-evo-tool zotflow-evo-details-outline-toggle"
+                    role="button"
+                    tabIndex={0}
+                    title={
+                        outlineOn
+                            ? "Hide the PDF's outline among the annotations"
+                            : "Show the PDF's outline among the annotations"
+                    }
+                    aria-pressed={outlineOn}
+                    onClick={toggleOutline}
+                    onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            toggleOutline();
+                        }
+                    }}
+                >
+                    {/* Its icon says which it is: the outline among the
+                        annotations, or the annotations alone. */}
+                    <Icon
+                        name={outlineOn ? "list-tree" : "list"}
+                        fallback="list"
+                    />
+                </span>
+            )}
+        </>
+    );
     return (
         <div className="zotflow-evo-details">
             <div className="zotflow-evo-details-head">
@@ -545,61 +622,47 @@ export function ItemDetails({
                 </div>
             ) : (
                 details.abstract && (
-                    <div className="zotflow-evo-details-abstract">
-                        {details.abstract}
+                    <div
+                        className={
+                            "zotflow-evo-details-abstract" +
+                            (abstractFolded ? " is-folded" : "")
+                        }
+                    >
+                        <div className="zotflow-evo-abstract-bar">
+                            {toolsInAbstract && tools}
+                            <div
+                                className="zotflow-evo-abstract-head"
+                                role="button"
+                                tabIndex={0}
+                                aria-expanded={!abstractFolded}
+                                title={
+                                    abstractFolded
+                                        ? "Show the abstract"
+                                        : "Fold the abstract"
+                                }
+                                onClick={toggleAbstract}
+                                onKeyDown={(e) => {
+                                    if (e.key !== "Enter" && e.key !== " ")
+                                        return;
+                                    e.preventDefault();
+                                    toggleAbstract();
+                                }}
+                            >
+                                <Icon name="chevron-right" />
+                                <span>Abstract</span>
+                            </div>
+                        </div>
+                        {!abstractFolded && (
+                            <div className="zotflow-evo-abstract-text">
+                                {details.abstract}
+                            </div>
+                        )}
                     </div>
                 )
             )}
-            <div className="zotflow-evo-details-actions">
-                {details.itemType !== "note" && (
-                    <span
-                        className={
-                            "zotflow-evo-tool zotflow-evo-details-edit" +
-                            (editing ? " is-on" : "")
-                        }
-                        role="button"
-                        tabIndex={0}
-                        title={editing ? "Done editing" : "Edit the item's data"}
-                        aria-pressed={editing}
-                        onClick={() => setEditing((on) => !on)}
-                        onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                setEditing((on) => !on);
-                            }
-                        }}
-                    >
-                        <Icon name="pencil" />
-                    </span>
-                )}
-                {outlinePdf && (
-                    <span
-                        className="zotflow-evo-tool zotflow-evo-details-outline-toggle"
-                        role="button"
-                        tabIndex={0}
-                        title={
-                            outlineOn
-                                ? "Hide the PDF's outline among the annotations"
-                                : "Show the PDF's outline among the annotations"
-                        }
-                        aria-pressed={outlineOn}
-                        onClick={toggleOutline}
-                        onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") {
-                                e.preventDefault();
-                                toggleOutline();
-                            }
-                        }}
-                    >
-                        {/* Its icon says which it is: the outline among the
-                            annotations, or the annotations alone. */}
-                        <Icon
-                            name={outlineOn ? "list-tree" : "list"}
-                            fallback="list"
-                        />
-                    </span>
-                )}
-            </div>
+            {!toolsInAbstract && (
+                <div className="zotflow-evo-details-actions">{tools}</div>
+            )}
             {editing && details.itemType !== "note" && (
                 <div className="zotflow-evo-details-editor">
                     <ItemEditor

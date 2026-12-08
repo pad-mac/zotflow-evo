@@ -35,6 +35,7 @@ import { makeCitationKey, uniqueCitationKey } from "utils/evo-citekey";
 import { sharedFolderFor } from "utils/evo-shared-folder";
 import { sectionAnnotation } from "utils/evo-book-section";
 import { lastReadOf, readCutoff, recentItems } from "utils/evo-recently-read";
+import { shownAnnotationAuthor } from "utils/evo-annotation-author";
 
 import type { LibraryService } from "./library";
 import type { IParentProxy } from "bridge/types";
@@ -124,7 +125,8 @@ export interface EvoItemDetails {
     /** The attachment a double click opens, if one is (see choosePrimaryAttachment()). */
     primaryKey: string | null;
     /** Annotations of the primary attachment, or of each candidate when there is none. */
-    annotations: (AnnotationJSON & { attachmentKey: string })[];
+    /** `author`: in a group library, who made it (`shownAnnotationAuthor()`). */
+    annotations: (AnnotationJSON & { attachmentKey: string; author: string })[];
     /** When it was added to Zotero (ISO). */
     dateAdded: string;
     /** The item a child note or attachment belongs to. */
@@ -1223,13 +1225,19 @@ export class EvoLibraryService {
         );
         const shown = primary ? [primary] : choices;
         const annotations: EvoItemDetails["annotations"] = [];
+        const inGroup =
+            (await db.libraries.get(libraryID))?.type === "group";
         for (const attachment of shown) {
             const list = await getAnnotationJson(
                 attachment,
                 this.settings.zoteroapikey,
             );
             for (const a of list)
-                annotations.push({ ...a, attachmentKey: attachment.key });
+                annotations.push({
+                    ...a,
+                    attachmentKey: attachment.key,
+                    author: shownAnnotationAuthor(a, inGroup),
+                });
         }
         const main = mainCreators(creatorsOf(item));
         const collectionKeys = Array.isArray(
@@ -1397,6 +1405,8 @@ export class EvoLibraryService {
                 )?.name ?? "Collection");
         const outItems: EvoAnnotatedItem[] = [];
         const annotations: EvoCollectionAnnotation[] = [];
+        const inGroup =
+            (await db.libraries.get(scope.libraryID))?.type === "group";
         for (const item of items) {
             const attachments =
                 item.itemType === "attachment"
@@ -1424,6 +1434,7 @@ export class EvoLibraryService {
                         sortIndex: a.sortIndex,
                         tags: (a.tags ?? []).map((t) => t.name),
                         dateAdded: a.dateAdded,
+                        author: shownAnnotationAuthor(a, inGroup),
                     });
                 }
             }
