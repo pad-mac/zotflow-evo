@@ -1020,6 +1020,46 @@ export function embeddedUrls(url: string): string[] {
 }
 
 /* ------------------------------------------------------------------ */
+/*  Fold states (beta.41)                                             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The open rows of the collection tree worth keeping: a collection's
+ * ("libraryID:key") only while it is in its library or that library's
+ * trash; anything of a library not listed (not synced here now), and the
+ * trashes ("trash:libraryID"), as they are.
+ */
+export function keepOpenRows(
+    open: Iterable<string>,
+    libraries: readonly {
+        libraryID: number;
+        collections: OrderedCollection[];
+        trashedCollections?: OrderedCollection[];
+    }[],
+): string[] {
+    const known = new Set<string>();
+    const walk = (nodes: OrderedCollection[]) => {
+        for (const n of nodes) {
+            known.add(collectionId(n.libraryID, n.key));
+            walk(n.children);
+        }
+    };
+    const listed = new Set<number>();
+    for (const lib of libraries) {
+        listed.add(lib.libraryID);
+        walk(lib.collections);
+        walk(lib.trashedCollections ?? []);
+    }
+    const out: string[] = [];
+    for (const id of open) {
+        const m = /^(\d+):/.exec(id);
+        if (m && listed.has(Number(m[1])) && !known.has(id)) continue;
+        if (!out.includes(id)) out.push(id);
+    }
+    return out;
+}
+
+/* ------------------------------------------------------------------ */
 /*  Moving collections                                                */
 /* ------------------------------------------------------------------ */
 

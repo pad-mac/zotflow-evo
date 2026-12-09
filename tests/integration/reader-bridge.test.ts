@@ -15,6 +15,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_SETTINGS } from "settings/types";
 import { IframeReaderBridge } from "ui/reader/bridge";
 import { ZOTFLOW_CITATION_MIME } from "ui/editor/citation-helper";
+import { EVO_DROP_BLOCKS_MIME } from "ui/editor/evo-drop";
 // Imported by path, not as "obsidian": the alias makes them the same module at
 // runtime, but only this specifier carries the stub's recording surface.
 import { MarkdownRenderer } from "../stubs/obsidian";
@@ -456,6 +457,48 @@ describe("handleSetDataTransferAnnotations", () => {
         ]);
 
         expect(dt.data.has(ZOTFLOW_CITATION_MIME)).toBe(false);
+    });
+
+    it("a local file's comments: blocks of their own for a note (beta.41)", async () => {
+        const h = harness({ isLocal: true, attachment: null });
+        const parent = await h.completeHandshake();
+        const dt = createFakeDataTransfer();
+
+        parent.handleSetDataTransferAnnotations(
+            dt as unknown as DataTransfer,
+            [
+                makeAnnotation("a", { comment: " first " }),
+                makeAnnotation("b", { comment: "" }),
+                makeAnnotation("c", { comment: "third" }),
+            ],
+            false,
+            { evoSource: "comment" },
+        );
+
+        expect(JSON.parse(dt.data.get(EVO_DROP_BLOCKS_MIME)!)).toEqual([
+            "first",
+            "third",
+        ]);
+    });
+
+    it("a Zotero file's drag has the citation payload, not the local blocks", async () => {
+        state.notesByKey.set("PARENTKEY", "Sources/Paper.md");
+        const h = harness();
+        const parent = await h.completeHandshake();
+        const dt = createFakeDataTransfer();
+
+        parent.handleSetDataTransferAnnotations(
+            dt as unknown as DataTransfer,
+            [makeAnnotation("a", { comment: "c" })],
+            false,
+            { evoSource: "comment" },
+        );
+        parent.handleSetDataTransferAnnotations(dt as unknown as DataTransfer, [
+            makeAnnotation("a", { text: "first" }),
+        ]);
+
+        expect(dt.data.has(ZOTFLOW_CITATION_MIME)).toBe(true);
+        expect(dt.data.has(EVO_DROP_BLOCKS_MIME)).toBe(false);
     });
 
     it("falls back to a single space when there is no source note", async () => {

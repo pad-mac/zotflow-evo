@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 
 import { CalloutPatterns } from "ui/editor/list-callouts/model";
 import {
-    asListItems,
     CALLOUT_COLORS,
     calloutSyntax,
     calloutsOf,
@@ -130,38 +129,5 @@ describe("colours", () => {
         expect(hexToRgb("f00")).toBe("255, 0, 0");
         expect(rgbToHex("255, 102, 102")).toBe("#ff6666");
         expect(rgbToHex(hexToRgb("#2ea8e5"))).toBe("#2ea8e5");
-    });
-});
-
-describe("dropped annotations as list items", () => {
-    it("in a list item: where it was dropped, the others as items below at its indent", () => {
-        expect(asListItems("\t- text", 7, ["a", "b"])).toEqual({ ch: 7, text: "a\n\t- b", end: 6 });
-    });
-
-    it("dropped on the marker or checkbox: after it", () => {
-        expect(asListItems("- [ ] ", 1, ["a"])).toEqual({ ch: 6, text: "a", end: 1 });
-        expect(asListItems("3. ", 0, ["a"])).toEqual({ ch: 3, text: "a", end: 1 });
-    });
-
-    it("on an empty line: one item per line", () => {
-        expect(asListItems("", 0, ["a", "b"])).toEqual({ ch: 0, text: "- a\n- b", end: 7 });
-    });
-
-    it("on an indented empty line: each at that indent", () => {
-        expect(asListItems("  ", 2, ["a", "b"])).toEqual({ ch: 2, text: "- a\n  - b", end: 9 });
-    });
-
-    it("inside a paragraph: on a line of its own, the rest of the paragraph after it", () => {
-        expect(asListItems("ab", 1, ["x"])).toEqual({ ch: 1, text: "\n- x\n", end: 4 });
-        expect(asListItems("ab", 2, ["x"])).toEqual({ ch: 2, text: "\n- x", end: 4 });
-    });
-
-    it("a heading or a quote is not a list", () => {
-        expect(asListItems("# Title", 7, ["x"]).text).toBe("\n- x");
-        expect(asListItems("> quote", 7, ["x"]).text).toBe("\n- x");
-    });
-
-    it("nothing to drop: nothing", () => {
-        expect(asListItems("- a", 3, ["", ""])).toEqual({ ch: 3, text: "", end: 0 });
     });
 });

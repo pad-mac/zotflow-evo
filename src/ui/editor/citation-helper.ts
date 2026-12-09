@@ -1,7 +1,7 @@
 import { services } from "services/services";
 import { takeDropPosition } from "ui/editor/drop-position";
 import { formatCluster, parseCluster, scanFootnotes } from "utils/evo-footnotes";
-import { handleReaderDrop } from "ui/editor/evo-drop";
+import { handleBlockDrop, handleReaderDrop } from "ui/editor/evo-drop";
 import { handleSourceLinkDrop } from "ui/editor/evo-link-drop";
 
 import type {
@@ -232,6 +232,10 @@ export function handleEditorDrop(
     // ZotFlow Evo: items dragged out of the library browser are dropped as
     // links to their source notes; a modifier key keeps the formats below.
     if (handleSourceLinkDrop(evt, editor, info)) return;
+
+    // ZotFlow Evo: highlights and comments of the local reader, on lines of
+    // their own (beta.41).
+    if (handleBlockDrop(evt, editor)) return;
 
     const raw = evt.dataTransfer?.getData(ZOTFLOW_CITATION_MIME);
     if (!raw) return;

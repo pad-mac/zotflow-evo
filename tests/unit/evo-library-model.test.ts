@@ -15,6 +15,7 @@ import {
     creatorSummary,
     filterRows,
     flatGuideMarks,
+    keepOpenRows,
     groupAnnotations,
     itemReference,
     mainCreators,
@@ -29,6 +30,7 @@ import type {
     EvoCollectionAnnotation,
     EvoItemRow,
     GuideNode,
+    OrderedCollection,
 } from "utils/evo-library-model";
 
 describe("which attachment opens", () => {
@@ -265,5 +267,36 @@ describe("the line along sub-collections with indenting off", () => {
         expect(marks(["LIT"], { libraryID: 1, parentKey: "LIT" })).toEqual({ DRAFT: "S", FUR: "E", STS: "SE" });
         // A new collection under one without sub-collections gives it an arrow.
         expect(marks(["EMPTY"], { libraryID: 1, parentKey: "EMPTY" })).toEqual({ DRAFT: "SE" });
+    });
+});
+
+describe("keepOpenRows (beta.41: the tree's open rows, kept)", () => {
+    const c = (libraryID: number, key: string, children: OrderedCollection[] = []): OrderedCollection => ({
+        libraryID,
+        key,
+        name: key,
+        children,
+    });
+    const libraries = [
+        { libraryID: 1, collections: [c(1, "A", [c(1, "B")])], trashedCollections: [c(1, "T")] },
+        { libraryID: 2, collections: [] },
+    ];
+
+    it("keeps collections that are there, nested or in the trash, and the trashes", () => {
+        expect(keepOpenRows(["1:A", "1:B", "1:T", "trash:1", "trash:9"], libraries)).toEqual([
+            "1:A",
+            "1:B",
+            "1:T",
+            "trash:1",
+            "trash:9",
+        ]);
+    });
+
+    it("leaves out a collection gone from its library, once", () => {
+        expect(keepOpenRows(["1:GONE", "2:X", "1:A", "1:A"], libraries)).toEqual(["1:A"]);
+    });
+
+    it("keeps everything of a library not listed here", () => {
+        expect(keepOpenRows(["5:K"], libraries)).toEqual(["5:K"]);
     });
 });

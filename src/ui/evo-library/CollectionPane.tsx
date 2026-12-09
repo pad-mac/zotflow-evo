@@ -105,6 +105,11 @@ export interface CollectionPaneProps {
     creating: { libraryID: number; parentKey: string | null } | null;
     /** The new collection's name, or null when it was given up. */
     onCreated: (name: string | null) => void;
+    /** Rows open and libraries folded when the pane opens (beta.41: kept). */
+    initialOpen?: readonly string[];
+    initialClosedLibraries?: readonly number[];
+    /** A collection or library was opened or folded. */
+    onFolds?: (open: string[], closedLibraries: number[]) => void;
 }
 
 const MIME_COLLECTION = "application/x-zotflow-evo-collection";
@@ -200,13 +205,28 @@ export function CollectionPane({
     recentlyRead,
     creating,
     onCreated,
+    initialOpen,
+    initialClosedLibraries,
+    onFolds,
 }: CollectionPaneProps) {
     const parents = collectionParents(libraries);
-    // Expanded collections (collections start closed) and collapsed libraries.
-    const [open, setOpen] = useState<Set<string>>(() => new Set());
-    const [closedLibraries, setClosedLibraries] = useState<Set<number>>(
-        () => new Set(),
+    // Expanded collections (collections start closed) and collapsed
+    // libraries; kept in the settings since beta.41.
+    const [open, setOpen] = useState<Set<string>>(
+        () => new Set(initialOpen ?? []),
     );
+    const [closedLibraries, setClosedLibraries] = useState<Set<number>>(
+        () => new Set(initialClosedLibraries ?? []),
+    );
+    const savedFolds = useRef({ open, closedLibraries });
+    useEffect(() => {
+        const saved = savedFolds.current;
+        if (saved.open === open && saved.closedLibraries === closedLibraries) {
+            return;
+        }
+        savedFolds.current = { open, closedLibraries };
+        onFolds?.([...open], [...closedLibraries]);
+    }, [open, closedLibraries, onFolds]);
     const [mark, setMark] = useState<DropMark>(null);
     // ZotFlow Evo: a red dot on a library the last sync could not finish.
     const [syncHealth, setSyncHealth] = useState<SyncHealth>(() => new Map());

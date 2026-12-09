@@ -32,7 +32,7 @@ import {
     stripAnnotationForPayload,
     type ZotFlowCitationPayload,
 } from "ui/editor/citation-helper";
-import { plainCommentDrop } from "ui/editor/evo-drop";
+import { EVO_DROP_BLOCKS_MIME, plainCommentDrop } from "ui/editor/evo-drop";
 import {
     OCR_LANGUAGE_NAMES,
     installedOcrLanguages,
@@ -64,6 +64,15 @@ type BridgeChildWindow = Window & {
 };
 
 /** Penpal-based state machine managing the reader iframe lifecycle and bidirectional RPC. */
+
+/** The local reader's dragged highlights and comments, for `handleBlockDrop`. */
+function setDropBlocks(dataTransfer: DataTransfer, blocks: string[]): void {
+    const kept = blocks.map((b) => b.trim()).filter(Boolean);
+    if (kept.length) {
+        dataTransfer.setData(EVO_DROP_BLOCKS_MIME, JSON.stringify(kept));
+    }
+}
+
 export class IframeReaderBridge {
     private iframe: HTMLIFrameElement | null = null;
     private child?: ChildAPI; // Direct reference to Child API (replaces RemoteProxy<ChildAPI>)
@@ -308,11 +317,9 @@ export class IframeReaderBridge {
                 }
 
                 // Annotation drag: set citation MIME for Zotero items
-                if (
-                    !this.isLocal &&
-                    this.attachmentItem &&
-                    annotations.length
-                ) {
+                const zotero =
+                    !this.isLocal && !!this.attachmentItem && annotations.length > 0;
+                if (zotero && this.attachmentItem) {
                     const parentKey = this.getParentItemKey()!;
                     const libraryID = this.attachmentItem.libraryID;
                     const payload: ZotFlowCitationPayload = {
@@ -344,17 +351,25 @@ export class IframeReaderBridge {
                         "text/plain",
                         plainCommentDrop(annotations),
                     );
+                    // Without a Zotero item, into a note on lines of their
+                    // own (beta.41).
+                    if (!zotero) {
+                        setDropBlocks(
+                            dataTransfer,
+                            annotations.map((a) => a.comment ?? ""),
+                        );
+                    }
                     return;
                 }
 
                 // text/plain fallback: embed links if source note exists
                 const notePath = this.getReaderSourceNotePath();
                 if (notePath) {
-                    const content = annotations.reduce(
-                        (acc, anno) => acc + `![[${notePath}#^${anno.id}]]\n\n`,
-                        "",
+                    const embeds = annotations.map(
+                        (anno) => `![[${notePath}#^${anno.id}]]`,
                     );
-                    dataTransfer.setData("text/plain", content.trim());
+                    dataTransfer.setData("text/plain", embeds.join("\n\n"));
+                    if (!zotero) setDropBlocks(dataTransfer, embeds);
                 } else {
                     dataTransfer.setData("text/plain", " ");
                 }

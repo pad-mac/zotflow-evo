@@ -13,19 +13,22 @@
  *   year, short title and page in brackets, linked to the place in the
  *   document (a PDF or a snapshot; a snapshot has no page).
  *
- * Each is a list item: dropped inside one (a task too) it goes where it was
- * dropped, anywhere else on a line of its own behind a bullet. (Beta.33:
- * the per-colour text before and after a drop is gone; the syntax took its
- * place.)
+ * Each is a list item on a line of its own (beta.41, `utils/evo-drop-lines`):
+ * on an empty line or list item there, else below the block it was dropped
+ * on (above it, dropped at its start), at its level and in its quote or
+ * callout; a line's text is never split. (Beta.33: the per-colour text
+ * before and after a drop is gone; the syntax took its place.)
  *
  * A drop with a modifier key held is left to the citation formats of
  * `citation-helper.ts`. See FORK.md.
  */
 import { services } from "services/services";
 import { takeDropPosition } from "ui/editor/drop-position";
-import { asListItems, calloutSyntax } from "utils/evo-list-callouts";
+import { calloutSyntax } from "utils/evo-list-callouts";
+import { placeDrop } from "utils/evo-drop-lines";
 
-import type { Editor } from "obsidian";
+import type { Editor, EditorPosition } from "obsidian";
+import type { DropMode } from "utils/evo-drop-lines";
 import type { AnnotationJSON } from "types/zotero-reader";
 import type { ZotFlowCitationPayload } from "ui/editor/citation-helper";
 
@@ -162,6 +165,52 @@ async function resolveReaderDrop(
 }
 
 /**
+ * Highlights and comments dragged without a Zotero item (the local reader):
+ * their embeds or comments, as a JSON list, dropped as blocks of their own.
+ */
+export const EVO_DROP_BLOCKS_MIME = "application/x-zotflow-evo-blocks";
+
+/**
+ * A drop of `EVO_DROP_BLOCKS_MIME` into a note: each a paragraph of its
+ * own, on lines of their own. Returns false when the drop is not one (or a
+ * modifier key is held: then Obsidian drops the text where it falls).
+ */
+export function handleBlockDrop(evt: DragEvent, editor: Editor): boolean {
+    const raw = evt.dataTransfer?.getData(EVO_DROP_BLOCKS_MIME);
+    if (!raw) return false;
+    if (evt.shiftKey || evt.ctrlKey || evt.metaKey || evt.altKey) return false;
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(raw);
+    } catch {
+        return false;
+    }
+    if (!Array.isArray(parsed)) return false;
+    const blocks = parsed.filter(
+        (b): b is string => typeof b === "string" && !!b.trim(),
+    );
+    if (!blocks.length) return false;
+    evt.preventDefault();
+    insertDropped(editor, takeDropPosition(evt, editor), blocks, "plain");
+    return true;
+}
+
+/** Put dropped lines in the note, each on a line of its own (beta.41). */
+export function insertDropped(
+    editor: Editor,
+    at: EditorPosition,
+    items: string[],
+    mode: DropMode,
+): void {
+    const lines = editor.getValue().split("\n");
+    const placed = placeDrop(lines, at.line, at.ch, items, mode);
+    if (!placed) return;
+    const offset = editor.posToOffset(placed.from);
+    editor.replaceRange(placed.text, placed.from, placed.to);
+    editor.setCursor(editor.offsetToPos(offset + placed.end));
+}
+
+/**
  * Handle the drop of a comment or highlight dragged out of the reader.
  * Returns false when the drop is not one of these (or a modifier key asks
  * for a citation format), so the caller carries on as before.
@@ -182,12 +231,7 @@ export function handleReaderDrop(
             // The reference rendered in the worker; if the note changed in
             // the meantime, insert where the cursor is now.
             const dropped = editor.getValue() === baselineDoc ? pos : editor.getCursor();
-            const placed = asListItems(editor.getLine(dropped.line), dropped.ch, items);
-            if (!placed.text) return;
-            const at = { line: dropped.line, ch: placed.ch };
-            const offset = editor.posToOffset(at);
-            editor.replaceRange(placed.text, at);
-            editor.setCursor(editor.offsetToPos(offset + placed.end));
+            insertDropped(editor, dropped, items, "list");
         })
         .catch((error) => {
             services.logService.error(

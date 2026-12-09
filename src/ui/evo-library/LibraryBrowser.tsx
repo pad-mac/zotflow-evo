@@ -64,6 +64,7 @@ import {
     PINNED_SIBLINGS,
     RECENT_SORT,
     collectionId,
+    keepOpenRows,
     viewColumns,
 } from "utils/evo-library-model";
 
@@ -120,6 +121,18 @@ function readRecentSettings() {
         library: !!services.settings.evoRecentlyRead,
         all: !!services.settings.evoRecentlyReadAll,
     };
+}
+
+/** A list from data.json, with what does not belong in it left out. */
+function storedList<T extends "string" | "number">(
+    value: unknown,
+    type: T,
+): (T extends "string" ? string : number)[] {
+    return Array.isArray(value)
+        ? (value.filter((v) => typeof v === type) as (T extends "string"
+              ? string
+              : number)[])
+        : [];
 }
 
 function saveSettings() {
@@ -361,6 +374,19 @@ export function LibraryBrowser({
             });
     }, [focused]);
 
+    // The tree's open collections and folded libraries (beta.41).
+    const saveFolds = useCallback(
+        (open: string[], closedLibraries: number[]) => {
+            services.settings.evoLibraryOpenCollections = keepOpenRows(
+                open,
+                libraries,
+            );
+            services.settings.evoLibraryClosedLibraries = closedLibraries;
+            saveSettings();
+        },
+        [libraries],
+    );
+
     const setSub = useCallback((on: boolean) => {
         setSubcollections(on);
         services.settings.evoLibrarySubcollections = on;
@@ -476,6 +502,15 @@ export function LibraryBrowser({
             <div className="zotflow-evo-pane is-collections">
                 <CollectionPane
                     libraries={libraries}
+                    initialOpen={storedList(
+                        services.settings.evoLibraryOpenCollections,
+                        "string",
+                    )}
+                    initialClosedLibraries={storedList(
+                        services.settings.evoLibraryClosedLibraries,
+                        "number",
+                    )}
+                    onFolds={saveFolds}
                     scope={scope}
                     pinned={pinned}
                     orders={orders}

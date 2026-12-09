@@ -142,6 +142,10 @@ export interface ZotFlowSettings {
     evoBookSearchUrl: string;
     /** ZotFlow Evo: collections pinned to the top of the library browser ("libraryID:key"), in order. */
     evoPinnedCollections: string[];
+    /** ZotFlow Evo: collections (and trashes, "trash:libraryID") open in the library browser's tree (beta.41). */
+    evoLibraryOpenCollections: string[];
+    /** ZotFlow Evo: libraries folded in the library browser's tree (beta.41). */
+    evoLibraryClosedLibraries: number[];
     /** ZotFlow Evo: listen for the Zot Vitro Connector (browser extension) on 127.0.0.1. Desktop only. */
     evoConnector: boolean;
     /** ZotFlow Evo: where the browser connector saved last ("L1", "C1:KEY"). */
@@ -338,6 +342,8 @@ export const DEFAULT_SETTINGS: ZotFlowSettings = {
     evoAnnotationLayout: { ...DEFAULT_ANNOTATION_LAYOUT },
     evoBookSearchUrl: DEFAULT_BOOK_SEARCH_URL,
     evoPinnedCollections: [],
+    evoLibraryOpenCollections: [],
+    evoLibraryClosedLibraries: [],
     evoConnector: false,
     evoConnectorTarget: "",
     evoConnectorFiles: true,

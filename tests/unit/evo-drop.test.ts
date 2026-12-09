@@ -9,7 +9,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+    EVO_DROP_BLOCKS_MIME,
     composeDrop,
+    handleBlockDrop,
     handleReaderDrop,
     plainCommentDrop,
     readerLink,
@@ -107,9 +109,14 @@ function fakeEditor(initial = "", cursor = initial.length) {
         getCursor: () => offsetToPos(cur),
         posToOffset,
         offsetToPos,
-        replaceRange: (text: string, pos: { line: number; ch: number }) => {
+        replaceRange: (
+            text: string,
+            pos: { line: number; ch: number },
+            end?: { line: number; ch: number },
+        ) => {
             const at = posToOffset(pos);
-            doc = doc.slice(0, at) + text + doc.slice(at);
+            const to = end ? posToOffset(end) : at;
+            doc = doc.slice(0, at) + text + doc.slice(to);
         },
         setCursor: (pos: { line: number; ch: number }) => {
             cur = posToOffset(pos);
@@ -246,29 +253,29 @@ describe("handleReaderDrop", () => {
         }
     });
 
-    it("inserts a dropped highlight into the list item it is dropped in, and moves the cursor behind it", async () => {
+    it("dropped in a list item with text: a new item below it (beta.41), the cursor behind it", async () => {
         const e = fakeEditor("- ab", 3);
         expect(handleReaderDrop(drop(), e.editor, payload({ evoSource: "highlight" }))).toBe(true);
         await vi.waitFor(() => expect(e.doc).not.toBe("- ab"));
-        const inserted = "#hl/yellow “the highlighted words” (ref p. 12)";
-        expect(e.doc).toBe("- a" + inserted + "b");
-        expect(e.cursor).toBe(3 + inserted.length);
+        const item = "- #hl/yellow “the highlighted words” (ref p. 12)";
+        expect(e.doc).toBe(`- ab\n${item}`);
+        expect(e.cursor).toBe(e.doc.length);
     });
 
-    it("into a task too, after its checkbox", async () => {
+    it("into an empty task, after its checkbox", async () => {
         const e = fakeEditor("- [ ] ", 0);
         handleReaderDrop(drop(), e.editor, payload({ evoSource: "highlight" }));
         await vi.waitFor(() => expect(e.doc).not.toBe("- [ ] "));
         expect(e.doc).toBe("- [ ] #hl/yellow “the highlighted words” (ref p. 12)");
     });
 
-    it("outside a list, makes a list item on a line of its own", async () => {
+    it("inside a paragraph: a list item on a line of its own below it, the line not split (beta.41)", async () => {
         const e = fakeEditor("ab", 1);
         handleReaderDrop(drop(), e.editor, payload({ evoSource: "highlight" }));
         await vi.waitFor(() => expect(e.doc).not.toBe("ab"));
         const item = "- #hl/yellow “the highlighted words” (ref p. 12)";
-        expect(e.doc).toBe(`a\n${item}\nb`);
-        expect(e.cursor).toBe(`a\n${item}`.length);
+        expect(e.doc).toBe(`ab\n${item}`);
+        expect(e.cursor).toBe(`ab\n${item}`.length);
     });
 
     it("writes no syntax for a colour whose syntax is empty", async () => {
@@ -350,5 +357,44 @@ describe("handleReaderDrop", () => {
         await vi.waitFor(() => expect(state.notices).toHaveLength(1));
         expect(e.doc).toBe("keep");
         expect(state.errors).toHaveLength(1);
+    });
+});
+
+describe("handleBlockDrop (the local reader, beta.41)", () => {
+    const blockDrop = (
+        data: Record<string, string>,
+        mods: Partial<Record<"shiftKey" | "ctrlKey" | "metaKey" | "altKey", boolean>> = {},
+    ) => {
+        const evt = {
+            ...drop(mods),
+            prevented: false,
+            dataTransfer: { getData: (type: string) => data[type] ?? "" },
+            preventDefault() {
+                this.prevented = true;
+            },
+        };
+        return evt as unknown as DragEvent & { prevented: boolean };
+    };
+
+    it("drops embeds as paragraphs of their own below the paragraph", () => {
+        const e = fakeEditor("some text\nmore", 4);
+        const evt = blockDrop({
+            [EVO_DROP_BLOCKS_MIME]: JSON.stringify(["![[n#^a]]", "![[n#^b]]"]),
+        });
+        expect(handleBlockDrop(evt, e.editor)).toBe(true);
+        expect(evt.prevented).toBe(true);
+        expect(e.doc).toBe("some text\nmore\n\n![[n#^a]]\n\n![[n#^b]]");
+        expect(e.cursor).toBe(e.doc.length);
+    });
+
+    it("leaves other drops, a modifier key and broken data to Obsidian", () => {
+        const e = fakeEditor("x", 1);
+        const blocks = { [EVO_DROP_BLOCKS_MIME]: JSON.stringify(["c"]) };
+        expect(handleBlockDrop(blockDrop({ "text/plain": "c" }), e.editor)).toBe(false);
+        expect(handleBlockDrop(blockDrop(blocks, { shiftKey: true }), e.editor)).toBe(false);
+        expect(handleBlockDrop(blockDrop({ [EVO_DROP_BLOCKS_MIME]: "{" }), e.editor)).toBe(false);
+        expect(handleBlockDrop(blockDrop({ [EVO_DROP_BLOCKS_MIME]: "\"c\"" }), e.editor)).toBe(false);
+        expect(handleBlockDrop(blockDrop({ [EVO_DROP_BLOCKS_MIME]: "[\" \", 3]" }), e.editor)).toBe(false);
+        expect(e.doc).toBe("x");
     });
 });
