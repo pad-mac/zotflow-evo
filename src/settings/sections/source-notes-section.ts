@@ -106,14 +106,6 @@ export class SourceNotesSection {
                             key: "alwaysOpenChildNoteInEditor",
                         },
                     },
-                    {
-                        name: "Open Items on Single Click",
-                        desc: "In the tree view, clicking an item's title directly opens it (source note, attachment, or note preview) and only the chevron expands/collapses. When disabled, a click toggles expansion and a double click opens attachments and notes.",
-                        control: {
-                            type: "toggle",
-                            key: "treeSingleClickOpen",
-                        },
-                    },
                 ],
             },
             {

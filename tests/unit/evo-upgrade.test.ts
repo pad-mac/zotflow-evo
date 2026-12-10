@@ -74,6 +74,17 @@ describe("upgradeEvoSettings", () => {
         expect("evoCommentDrop" in s).toBe(false);
     });
 
+    it("the sidebar's collection sort and single-click opening (until beta.41) are dropped", () => {
+        const s = settings({});
+        const stored = s as unknown as Record<string, unknown>;
+        stored.treeCollectionSort = "name-desc";
+        stored.treeSingleClickOpen = true;
+        upgradeEvoSettings(s);
+        expect("treeCollectionSort" in s).toBe(false);
+        expect("treeSingleClickOpen" in s).toBe(false);
+        expect(s.treeItemSort).toBe(DEFAULT_SETTINGS.treeItemSort);
+    });
+
     it("Chicago author-date instead of APA, once; another style chosen stays", () => {
         expect(DEFAULT_SETTINGS.cslDefaultStyleId).toBe("chicago-author-date");
         const apa = settings({ cslDefaultStyleId: "apa", evoChicagoDefault: false });

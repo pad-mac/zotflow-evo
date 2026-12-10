@@ -19,6 +19,7 @@ import {
     attachmentRename,
     bestKind,
     choosePrimaryAttachment,
+    collectionId,
     creatorSummary,
     fullName,
     lastName,
@@ -92,6 +93,11 @@ export interface EvoScope {
      * used). `collectionKey` is then null.
      */
     recent?: "library" | "all";
+    /**
+     * ZotFlow Evo (beta.42): the library's items that are in no collection
+     * (Zotero's Unfiled Items); `collectionKey` is then null.
+     */
+    unfiled?: boolean;
 }
 
 /** An attachment as the details pane lists it. */
@@ -981,6 +987,20 @@ export class EvoLibraryService {
                 .anyOf(getCombinations([[libraryID], types, [0]]))
                 .filter((i) => !i.parentItem)
                 .toArray();
+            if (scope.unfiled) {
+                // In no collection this library has (trashed ones count).
+                const known = new Set(
+                    (
+                        await db.collections
+                            .where("[libraryID+key]")
+                            .between([libraryID, ""], [libraryID, "\uffff"])
+                            .primaryKeys()
+                    ).map(([, key]) => key),
+                );
+                items = items.filter(
+                    (i) => !(i.collections ?? []).some((k) => known.has(k)),
+                );
+            }
         } else {
             const keys = await this.collectionKeys(
                 libraryID,
@@ -1007,8 +1027,12 @@ export class EvoLibraryService {
         );
     }
 
-    /** Attachments of the given items, by parent key, and annotation counts by attachment key. */
-    private async children(libraryID: number, parents: AnyIDBZoteroItem[]) {
+    /** Attachments of the given items, by parent key, and annotation counts by attachment key (if `counts`). */
+    private async children(
+        libraryID: number,
+        parents: AnyIDBZoteroItem[],
+        counts = true,
+    ) {
         const attachmentsByParent = new Map<string, AnyIDBZoteroItem[]>();
         const keys = new Set(parents.map((p) => p.key));
         const attachments = await db.items
@@ -1028,6 +1052,7 @@ export class EvoLibraryService {
                 .map((p) => p.key),
         ]);
         const annotationCount = new Map<string, number>();
+        if (!counts) return { attachmentsByParent, annotationCount };
         await db.items
             .where(["libraryID", "itemType", "trashed"])
             .equals([libraryID, "annotation", 0])
@@ -1104,23 +1129,108 @@ export class EvoLibraryService {
         );
     }
 
-    /** The rows of the library table for a scope, unsorted. */
-    async listItems(scope: EvoScope): Promise<EvoItemRow[]> {
+    /**
+     * The rows of the library table for a scope, unsorted. `counts: false`
+     * (the sidebar, beta.42) leaves the annotations uncounted (0), which
+     * spares reading every annotation of the library.
+     */
+    async listItems(
+        scope: EvoScope,
+        { counts = true }: { counts?: boolean } = {},
+    ): Promise<EvoItemRow[]> {
         if (scope.recent) {
             const items = await this.recentlyRead(scope);
             const rows: EvoItemRow[] = [];
             for (const [libraryID, list] of groupByLibrary(items))
-                rows.push(...(await this.rowsOf(libraryID, list)));
+                rows.push(...(await this.rowsOf(libraryID, list, counts)));
             return rows;
         }
         if (scope.creator !== undefined) {
             const items = await this.creatorItems(scope.creator);
             const rows: EvoItemRow[] = [];
             for (const [libraryID, list] of groupByLibrary(items))
-                rows.push(...(await this.rowsOf(libraryID, list)));
+                rows.push(...(await this.rowsOf(libraryID, list, counts)));
             return rows;
         }
-        return this.rowsOf(scope.libraryID, await this.topLevelItems(scope));
+        return this.rowsOf(
+            scope.libraryID,
+            await this.topLevelItems(scope),
+            counts,
+        );
+    }
+
+    /**
+     * ZotFlow Evo (beta.42): rows of these items, in the order given,
+     * annotations uncounted; items gone (or not top-level, or in the trash)
+     * are left out. The sidebar's search.
+     */
+    async rowsFor(
+        refs: readonly { libraryID: number; key: string }[],
+    ): Promise<EvoItemRow[]> {
+        const found = await db.items.bulkGet(
+            refs.map((r): [number, string] => [r.libraryID, r.key]),
+        );
+        const items = found.filter(
+            (i): i is AnyIDBZoteroItem =>
+                !!i && i.trashed === 0 && !i.parentItem,
+        );
+        const rows = new Map<string, EvoItemRow>();
+        for (const [libraryID, list] of groupByLibrary(items)) {
+            for (const row of await this.rowsOf(libraryID, list, false))
+                rows.set(`${row.libraryID}:${row.key}`, row);
+        }
+        return refs.flatMap((r) => {
+            const row = rows.get(`${r.libraryID}:${r.key}`);
+            return row ? [row] : [];
+        });
+    }
+
+    /**
+     * ZotFlow Evo (beta.42): how many items the sidebar would list in each
+     * place, read from the indexes only (no item is loaded): by collection
+     * (`collectionId()`), `unfiled:<libraryID>` (in no collection) and
+     * `trash:<libraryID>`. Top-level items only; notes only where notes can
+     * be read, as `listItems()` lists them.
+     */
+    async sidebarCounts(): Promise<Record<string, number>> {
+        const ids = await this.library.getActiveLibraryIDs();
+        const types = Zotero_Item_Types.filter((t) => t !== "annotation");
+        const out: Record<string, number> = {};
+        for (const id of ids) {
+            const notes = await this.library.hasNotesAccess(id);
+            const shown = notes ? types : types.filter((t) => t !== "note");
+            const topLevel = (trashed: number) =>
+                db.items
+                    .where(["libraryID", "parentItem", "itemType", "trashed"])
+                    .anyOf(getCombinations([[id], [""], shown, [trashed]]));
+            const top = new Set(
+                (await topLevel(0).primaryKeys()).map(([, key]) => key),
+            );
+            out[`trash:${id}`] = await topLevel(1).count();
+            const collections = (
+                await db.collections
+                    .where("[libraryID+key]")
+                    .between([id, ""], [id, "\uffff"])
+                    .primaryKeys()
+            ).map(([, key]) => key);
+            const filed = new Set<string>();
+            if (collections.length) {
+                // One entry per collection an item is in (multi-valued index).
+                await db.items
+                    .where("collections")
+                    .anyOf(collections)
+                    .eachKey((collectionKey, cursor) => {
+                        const [libraryID, key] = cursor.primaryKey;
+                        if (libraryID !== id || !top.has(key)) return;
+                        if (typeof collectionKey !== "string") return;
+                        filed.add(key);
+                        const at = collectionId(id, collectionKey);
+                        out[at] = (out[at] ?? 0) + 1;
+                    });
+            }
+            out[`unfiled:${id}`] = top.size - filed.size;
+        }
+        return out;
     }
 
     /**
@@ -1150,14 +1260,16 @@ export class EvoLibraryService {
         });
     }
 
-    /** Table rows for items of one library. */
+    /** Table rows for items of one library (`counts: false`: annotations not counted). */
     private async rowsOf(
         libraryID: number,
         items: AnyIDBZoteroItem[],
+        counts = true,
     ): Promise<EvoItemRow[]> {
         const { attachmentsByParent, annotationCount } = await this.children(
             libraryID,
             items,
+            counts,
         );
         const libraryName = await this.libraryName(libraryID);
         return items.map((item) => {
@@ -1194,6 +1306,7 @@ export class EvoLibraryService {
                 tags: item.searchTags ?? [],
                 lastRead: Math.max(0, ...attachments.map(lastReadOf)),
                 libraryName,
+                collections: [...(item.collections ?? [])],
             };
         });
     }

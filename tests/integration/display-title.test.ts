@@ -1,6 +1,7 @@
 /**
- * Display titles — the user's template for how items are named in the tree
- * view and the item search modals, with the Zotero title as the fallback.
+ * Display titles — the user's template for how items are named in the item
+ * search modals (and what the sidebar's search answers to), with the Zotero
+ * title as the fallback.
  */
 import { describe, test, expect, beforeEach, afterEach, vi } from "vitest";
 
@@ -10,6 +11,7 @@ import {
 } from "worker/services/display-title";
 import { SearchMatcher } from "worker/services/search-matcher";
 import { TreeViewService } from "worker/services/tree-view";
+import { EvoLibraryService } from "worker/services/evo-library";
 import { DEFAULT_SETTINGS } from "settings/types";
 import { db, seedItem } from "../fakes/db";
 import { createFakeParentHost } from "../fakes/parent-host";
@@ -449,16 +451,19 @@ describe("item search", () => {
     });
 });
 
-describe("tree view", () => {
+describe("the sidebar's search", () => {
     let h: ServiceHarness;
 
-    function tree() {
+    // ZotFlow Evo (beta.42): the sidebar draws cards from the Zotero data;
+    // the display title is what its search also answers to.
+    function tree(names = h.displayTitle) {
         return new TreeViewService(
             h.settings,
             h.host,
             h.library,
             new SearchMatcher(),
-            h.displayTitle,
+            names,
+            new EvoLibraryService(h.settings, h.library),
         );
     }
 
@@ -469,14 +474,14 @@ describe("tree view", () => {
         await article();
     });
 
-    test("item entities are named by the display title", async () => {
-        const payload = await tree().getOptimizedTree();
-        expect(payload.entities.ARTICLE1?.name).toBe(
-            "Vaswani (2017) Attention Is All You Need",
-        );
+    test("finds an item by its display title; the card keeps the Zotero title", async () => {
+        const { rows } = await tree().searchTree("vaswani (2017)");
+        expect(rows.map((r) => [r.key, r.title])).toEqual([
+            ["ARTICLE1", "Attention Is All You Need"],
+        ]);
     });
 
-    test("attachments, top-level and child, are named by the display title; child notes are not", async () => {
+    test("attachments and child notes answer to their names and find their parent", async () => {
         // A fresh service applies the template at once.
         const names = new DisplayTitleService(
             settingsWith(
@@ -499,54 +504,23 @@ describe("tree view", () => {
             { itemType: "note", title: "Reading notes", parentItem: "ARTICLE1" },
             { itemType: "note", parentItem: "ARTICLE1", note: "<p>Reading notes</p>" },
         );
-        const view = new TreeViewService(h.settings, h.host, h.library, new SearchMatcher(), names);
+        const view = tree(names);
 
-        const { entities } = await view.getOptimizedTree();
-
-        expect(entities.CHILDPDF?.name).toBe("File: child.pdf");
-        expect(entities.TOPPDF01?.name).toBe("File: lecture.pdf");
-        // Its content type is where the tree's icon and file tag come from.
-        expect(entities.TOPPDF01?.contentType).toBe("application/pdf");
-        expect(entities.TOPPDF01?.citationKey).toBeUndefined();
-        expect(entities.CHILDPDF?.contentType).toBe("application/pdf");
-        expect(entities.CHILDNOT?.name).toBe("Reading notes");
+        expect((await view.searchTree("file: child")).rows.map((r) => r.key)).toEqual(["ARTICLE1"]);
+        expect((await view.searchTree("file: lecture")).rows.map((r) => r.key)).toEqual(["TOPPDF01"]);
+        expect((await view.searchTree("reading notes")).rows.map((r) => r.key)).toEqual(["ARTICLE1"]);
     });
 
-    test("an edit that keeps the tree's shape patches one entity and its search record", async () => {
+    test("a new template rebuilds the search", async () => {
         const view = tree();
-        await view.getOptimizedTree();
-        const { mutateItem } = await import("db/mutate");
-        await mutateItem(USER_ID, "ARTICLE1", (d) => {
-            (d as { title: string }).title = "Retitled";
-            d.tags = [{ tag: "new-tag" }];
-        });
-
-        const patch = await view.patchEntities(USER_ID, ["ARTICLE1"]);
-
-        expect(patch?.ARTICLE1).toMatchObject({ name: "Vaswani (2017) Retitled", tags: ["new-tag"], syncStatus: "updated" });
-        // The cached tree and the search index follow without a rebuild.
-        expect((await view.getOptimizedTree()).entities.ARTICLE1?.name).toBe("Vaswani (2017) Retitled");
-        expect((await view.searchTree("retitled")).matchedKeys).toEqual(["ARTICLE1"]);
-    });
-
-    test("a patch for an item the tree does not hold asks for a rebuild", async () => {
-        const view = tree();
-        expect(await view.patchEntities(USER_ID, ["ARTICLE1"])).toBeNull();
-        await view.getOptimizedTree();
-        expect(await view.patchEntities(USER_ID, ["NOSUCH01"])).toBeNull();
-    });
-
-    test("a new template rebuilds the cached tree", async () => {
-        const view = tree();
-        await view.getOptimizedTree();
+        expect((await view.searchTree("shelfmark")).rows).toEqual([]);
 
         vi.useFakeTimers();
-        h.displayTitle.updateSettings(settingsWith("{{ item.year }}"));
+        h.displayTitle.updateSettings(settingsWith("Shelfmark {{ item.year }}"));
         vi.advanceTimersByTime(DISPLAY_TITLE_APPLY_DELAY);
         vi.useRealTimers();
 
-        const payload = await view.getOptimizedTree();
-        expect(payload.entities.ARTICLE1?.name).toBe("2017");
+        expect((await view.searchTree("shelfmark")).rows.map((r) => r.key)).toEqual(["ARTICLE1"]);
     });
 });
 

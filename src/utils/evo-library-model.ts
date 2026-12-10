@@ -248,6 +248,8 @@ export interface EvoItemRow {
     lastRead?: number;
     /** Recently Read (beta.38): the library it is in, by name. */
     libraryName?: string;
+    /** The collections it is in, by key (the sidebar's search shows them; beta.42). */
+    collections?: string[];
 }
 
 export type ColumnId =
@@ -1078,6 +1080,26 @@ export function collectionParents(
         }
     };
     for (const lib of libraries) walk(lib.collections, null);
+    return out;
+}
+
+/**
+ * The collections a collection is inside, as `collectionId()`, the nearest
+ * first (beta.42: opened when it is shown from elsewhere).
+ */
+export function collectionAncestors(
+    parents: ReadonlyMap<string, string | null>,
+    libraryID: number,
+    key: string,
+): string[] {
+    const out: string[] = [];
+    let at = parents.get(collectionId(libraryID, key)) ?? null;
+    while (at !== null) {
+        const id = collectionId(libraryID, at);
+        if (out.includes(id)) break;
+        out.push(id);
+        at = parents.get(id) ?? null;
+    }
     return out;
 }
 

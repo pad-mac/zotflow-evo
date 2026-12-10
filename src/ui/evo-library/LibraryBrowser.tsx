@@ -85,12 +85,11 @@ export interface BrowserControl {
     goTo(target: BrowserTarget | null): void;
     /** Put the cursor in the filter field. */
     focusFilter(): void;
-    /** Show a collection (null: the whole library) with an item selected in it. */
-    reveal(
-        libraryID: number,
-        collectionKey: string | null,
-        itemKey: string,
-    ): void;
+    /**
+     * Show a collection (or the library, its trash, a Recently Read) with an
+     * item selected in it; the collections above it are opened.
+     */
+    reveal(target: BrowserTarget, itemKey: string): void;
 }
 
 function findName(
@@ -284,19 +283,20 @@ export function LibraryBrowser({
                 input.focus();
                 input.select();
             },
-            reveal(libraryID, collectionKey, itemKey) {
-                revealRef.current(libraryID, collectionKey, itemKey);
+            reveal(target, itemKey) {
+                revealRef.current(target, itemKey);
             },
         }),
         [libraries],
     );
-    const revealRef = useRef<
-        (
-            libraryID: number,
-            collectionKey: string | null,
-            itemKey: string,
-        ) => void
-    >(() => {});
+    const revealRef = useRef<(target: BrowserTarget, itemKey: string) => void>(
+        () => {},
+    );
+    /** The collection reveal() showed last: the pane opens what is above it. */
+    const [revealed, setRevealed] = useState<{
+        libraryID: number;
+        collectionKey: string;
+    } | null>(null);
 
     const scope = useMemo<EvoScope | null>(
         () =>
@@ -347,10 +347,15 @@ export function LibraryBrowser({
     const focused = sel.shown.find((r) => r.key === sel.focusKey) ?? null;
     const details = useItemDetails(detailsShown ? focused : null);
 
-    revealRef.current = (libraryID, collectionKey, itemKey) => {
+    revealRef.current = (to, itemKey) => {
         pendingSelect.current = itemKey;
         setFilter("");
-        setTarget({ libraryID, collectionKey });
+        setTarget(to);
+        if (to.collectionKey !== null && !to.trash && !to.recent)
+            setRevealed({
+                libraryID: to.libraryID,
+                collectionKey: to.collectionKey,
+            });
     };
     // Select the item reveal() asked for once its collection is listed.
     const selectKey = sel.selectKey;
@@ -502,6 +507,7 @@ export function LibraryBrowser({
             <div className="zotflow-evo-pane is-collections">
                 <CollectionPane
                     libraries={libraries}
+                    reveal={revealed}
                     initialOpen={storedList(
                         services.settings.evoLibraryOpenCollections,
                         "string",
@@ -852,8 +858,7 @@ export function LibraryBrowser({
                                 itemKey,
                             ) =>
                                 revealRef.current(
-                                    libraryID,
-                                    collectionKey,
+                                    { libraryID, collectionKey },
                                     itemKey,
                                 )
                             }

@@ -269,12 +269,15 @@ const exposedApi: WorkerAPI = {
                 parentHost,
             );
             _sync = new SyncService(_zotero, settings, parentHost, _library);
+            // ZotFlow Evo: the sidebar's search answers with library rows.
+            _evoLibrary = new EvoLibraryService(settings, _library, parentHost);
             _treeView = new TreeViewService(
                 settings,
                 parentHost,
                 _library,
                 _matcher,
                 _displayTitle,
+                _evoLibrary,
             );
             finishStage("Create attachment, sync and tree services");
 
@@ -290,7 +293,6 @@ const exposedApi: WorkerAPI = {
             finishStage("Create document and conversion services");
 
             _cslRender = new CslRenderWorkerService(settings);
-            _evoLibrary = new EvoLibraryService(settings, _library, parentHost);
             watchCollections(parentHost);
             finishStage("Create CSL service");
 

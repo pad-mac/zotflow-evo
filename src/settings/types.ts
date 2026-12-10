@@ -24,9 +24,6 @@ export type LibrarySyncMode = "bidirectional" | "readonly" | "ignored";
 export type ReaderColorScheme =
     "light" | "dark" | "obsidian" | "obsidian-theme";
 
-/** Sort order for collections in the tree view. */
-export type CollectionSortOrder = "name-asc" | "name-desc";
-
 /** Sort order for items in the tree view. */
 export type ItemSortOrder =
     | "title-asc"
@@ -72,9 +69,7 @@ export interface ZotFlowSettings {
     readerColorScheme: ReaderColorScheme;
     defaultLightTheme: string;
     defaultDarkTheme: string;
-    treeCollectionSort: CollectionSortOrder;
     treeItemSort: ItemSortOrder;
-    treeSingleClickOpen: boolean;
     /** LiquidJS template for item titles in the tree and search; "" shows the Zotero title. */
     itemDisplayTitleTemplate: string;
     convertNoteLinks: boolean;
@@ -146,6 +141,8 @@ export interface ZotFlowSettings {
     evoLibraryOpenCollections: string[];
     /** ZotFlow Evo: libraries folded in the library browser's tree (beta.41). */
     evoLibraryClosedLibraries: number[];
+    /** ZotFlow Evo: rows open in the sidebar's library tree: "lib:1", collections ("1:KEY"), "unfiled:1", "trash:1", "recent:1" (beta.42). */
+    evoSidebarOpen: string[];
     /** ZotFlow Evo: listen for the Zot Vitro Connector (browser extension) on 127.0.0.1. Desktop only. */
     evoConnector: boolean;
     /** ZotFlow Evo: where the browser connector saved last ("L1", "C1:KEY"). */
@@ -301,9 +298,7 @@ export const DEFAULT_SETTINGS: ZotFlowSettings = {
     readerColorScheme: "obsidian-theme",
     defaultLightTheme: "obsidian",
     defaultDarkTheme: "obsidian",
-    treeCollectionSort: "name-asc",
     treeItemSort: "title-asc",
-    treeSingleClickOpen: false,
     itemDisplayTitleTemplate: "",
     convertNoteLinks: true,
     linkedAttachmentBaseDir: "",
@@ -344,6 +339,7 @@ export const DEFAULT_SETTINGS: ZotFlowSettings = {
     evoPinnedCollections: [],
     evoLibraryOpenCollections: [],
     evoLibraryClosedLibraries: [],
+    evoSidebarOpen: [],
     evoConnector: false,
     evoConnectorTarget: "",
     evoConnectorFiles: true,

@@ -60,4 +60,9 @@ export function upgradeEvoSettings(settings: ZotFlowSettings): void {
     // colour; the list callouts' syntax took its place.
     delete (settings as unknown as Record<string, unknown>).evoHighlightDrop;
     delete (settings as unknown as Record<string, unknown>).evoCommentDrop;
+    // Until beta.41 the sidebar tree sorted collections by name and could
+    // open items on a single click; since beta.42 it keeps the library
+    // browser's order, and a double click opens an item's PDF.
+    delete (settings as unknown as Record<string, unknown>).treeCollectionSort;
+    delete (settings as unknown as Record<string, unknown>).treeSingleClickOpen;
 }

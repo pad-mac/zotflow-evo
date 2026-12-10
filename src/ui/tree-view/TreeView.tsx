@@ -1,149 +1,54 @@
+/**
+ * The sidebar's library tree. ZotFlow Evo (beta.42): drawn like the library
+ * browser's left pane, from its data and in its order — pinned collections
+ * first, My Library before the groups, collections as dragged there,
+ * libraries in bold, no icons but the trash's — with the items of an open
+ * collection as cards (title; creator, year, type). The search looks
+ * through every library and lists its results under the libraries that
+ * have any, each card with the collections it is in. Lines are worked out
+ * in `utils/evo-sidebar-model.ts`; what a card or a row does in
+ * `sidebar-actions.ts`. See FORK.md.
+ */
 import React, {
-    useState,
-    useRef,
-    useLayoutEffect,
-    useEffect,
-    useMemo,
     useCallback,
-    createContext,
+    useEffect,
+    useLayoutEffect,
+    useMemo,
+    useRef,
+    useState,
 } from "react";
 import { Menu } from "obsidian";
-import { NodeApi, Tree } from "react-arborist";
-import { workerBridge } from "bridge";
-import { ObsidianIcon } from "../ObsidianIcon";
-import { NodeItem, INDENT_SIZE } from "./Node";
-import { TreeSearchSuggest } from "./search-suggest";
-import { services } from "services/services";
 
-import type { EntityMap, TreeTransferPayload } from "worker/services/tree-view";
-import type { TreeChange } from "services/event-hub";
-import type { CollectionSortOrder, ItemSortOrder } from "settings/types";
+import { workerBridge } from "bridge";
+import { services } from "services/services";
+import { subscribeSyncHealth } from "services/evo-sync-health";
+import { ObsidianIcon } from "../ObsidianIcon";
+import { TreeSearchSuggest } from "./search-suggest";
+import { SidebarLineView } from "./SidebarLine";
+import { openCard, showCardMenu, showFolderMenu } from "./sidebar-actions";
+import { openCollectionFromTree } from "ui/evo-library/tree-hooks";
+import { keepOpenRows } from "utils/evo-library-model";
+import {
+    itemSortSpec,
+    lineOffsets,
+    placeScope,
+    placesToRefresh,
+    searchLines,
+    treeLines,
+    windowOf,
+} from "utils/evo-sidebar-model";
 import { fireAndForgetIn } from "utils/fire-and-forget";
+
+import type { ItemSortOrder } from "settings/types";
+import type { SyncHealth } from "services/evo-sync-health";
+import type { EvoItemRow } from "utils/evo-library-model";
+import type { FolderLine, SidebarLine } from "utils/evo-sidebar-model";
+import type { EvoLibraryNode } from "worker/services/evo-library";
 
 const ff = fireAndForgetIn("TreeView");
 
-/* ================================================================ */
-/*  Types                                                          */
-/* ================================================================ */
-
-/** Tree node representing a library, collection, item, or spacer in the tree view. */
-export type ViewNode = {
-    id: string;
-    parent?: string | null;
-    children: ViewNode[];
-    name: string;
-    itemType: string;
-    contentType?: string;
-    libraryID: number;
-    libraryName: string;
-    citationKey?: string;
-    key: string;
-    nodeType: "library" | "collection" | "item" | "spacer";
-    dateAdded?: string;
-    dateModified?: string;
-    syncStatus?: string;
-    tags?: string[];
-};
-
-/** Shared search state provided to tree nodes for highlighting matched text. */
-export interface TreeSearchState {
-    matchKeys: Set<string>;
-    freeTokens: string[];
-}
-
-export const TreeSearchContext = createContext<TreeSearchState>({
-    matchKeys: new Set<string>(),
-    freeTokens: [],
-});
-
-function rebuildTreeFromWorker(payload: TreeTransferPayload): ViewNode[] {
-    const { entities, topology } = payload;
-
-    // Lookup table for quick parent node lookup
-    const nodeMap = new Map<string, ViewNode>();
-
-    // Root nodes collection
-    const roots: ViewNode[] = [];
-
-    // Single pass
-    for (let i = 0; i < topology.length; i++) {
-        const nodeRef = topology[i]!;
-
-        // Get metadata O(1)
-        const entity = entities[nodeRef.key];
-
-        // If data is missing (extreme case), skip
-        if (!entity) continue;
-
-        // Create complete ViewNode object
-        const node: ViewNode = {
-            id: nodeRef.id,
-            key: nodeRef.key,
-            parent: nodeRef.parentId,
-            nodeType: nodeRef.nodeType,
-
-            // Mix in Entity data
-            name: entity.name,
-            itemType: entity.itemType,
-            libraryID: entity.libraryID,
-            libraryName: entity.libraryName,
-            citationKey: entity.citationKey,
-            contentType: entity.contentType,
-            dateAdded: entity.dateAdded,
-            dateModified: entity.dateModified,
-            syncStatus: entity.syncStatus,
-            tags: entity.tags,
-
-            // Initialize Children
-            children: [],
-        };
-
-        // Store in Map
-        nodeMap.set(node.id, node);
-
-        // Mount logic
-        if (nodeRef.parentId) {
-            // Since Worker is DFS generated, when processing child nodes, parent node must already be in Map
-            const parent = nodeMap.get(nodeRef.parentId);
-            if (parent) {
-                parent.children.push(node);
-            } else {
-                // If parent node not found (possible data consistency issue), handle gracefully by placing at root
-                roots.push(node);
-            }
-        } else {
-            // No parentId means root node (Libraries)
-            roots.push(node);
-        }
-    }
-
-    // Add 1 spacer nodes at the bottom
-    roots.push({
-        id: `spacer`,
-        key: `spacer`,
-        parent: null,
-        nodeType: "spacer",
-        name: "",
-        itemType: "",
-        libraryName: "",
-        libraryID: 0,
-        children: [],
-    });
-
-    return roots;
-}
-
-/* ================================================================ */
-/*  Sorting                                                        */
-/* ================================================================ */
-
-const COLLECTION_SORT_OPTIONS: {
-    label: string;
-    value: CollectionSortOrder;
-}[] = [
-    { label: "Name (A to Z)", value: "name-asc" },
-    { label: "Name (Z to A)", value: "name-desc" },
-];
+/** The space above the first line (`.zotflow-evo-sb`'s padding-top). */
+const LIST_PADDING = 6;
 
 const ITEM_SORT_OPTIONS: { label: string; value: ItemSortOrder }[] = [
     { label: "Title (A to Z)", value: "title-asc" },
@@ -154,123 +59,82 @@ const ITEM_SORT_OPTIONS: { label: string; value: ItemSortOrder }[] = [
     { label: "Created time (old to new)", value: "added-old" },
 ];
 
-/** Compare two strings using natural sort (numeric-aware, case-insensitive). */
-function cmpStr(a: string, b: string): number {
-    return a.localeCompare(b, undefined, {
-        sensitivity: "base",
-        numeric: true,
-    });
+/** A list kept in data.json, with what does not belong in it left out. */
+function storedStrings(value: unknown): string[] {
+    return Array.isArray(value)
+        ? value.filter((v): v is string => typeof v === "string")
+        : [];
 }
 
-/** Compare two ISO date strings. Missing dates sort last. */
-function cmpDate(a: string | undefined, b: string | undefined): number {
-    if (!a && !b) return 0;
-    if (!a) return 1;
-    if (!b) return -1;
-    return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/**
- * Recursively sort every `children` array in-place-free (returns new arrays).
- * Libraries (roots) keep their original order.
- * Within a parent: collections always appear before items, then each group is
- * sorted independently by the matching sort order.
- * Spacers always stay at the end.
- */
-function sortTree(
-    roots: ViewNode[],
-    collectionSort: CollectionSortOrder,
-    itemSort: ItemSortOrder,
-): ViewNode[] {
-    const sortChildren = (nodes: ViewNode[]): ViewNode[] => {
-        // Partition into collections, items, and spacers
-        const collections: ViewNode[] = [];
-        const items: ViewNode[] = [];
-        const spacers: ViewNode[] = [];
-
-        for (const n of nodes) {
-            if (n.nodeType === "spacer") spacers.push(n);
-            else if (n.nodeType === "collection") collections.push(n);
-            else items.push(n);
-        }
-
-        // Sort collections by name
-        const colDir = collectionSort === "name-asc" ? 1 : -1;
-        collections.sort((a, b) => colDir * cmpStr(a.name, b.name));
-
-        // Sort items
-        items.sort((a, b) => {
-            switch (itemSort) {
-                case "title-asc":
-                    return cmpStr(a.name, b.name);
-                case "title-desc":
-                    return -cmpStr(a.name, b.name);
-                case "modified-new":
-                    return -cmpDate(a.dateModified, b.dateModified);
-                case "modified-old":
-                    return cmpDate(a.dateModified, b.dateModified);
-                case "added-new":
-                    return -cmpDate(a.dateAdded, b.dateAdded);
-                case "added-old":
-                    return cmpDate(a.dateAdded, b.dateAdded);
-                default:
-                    return 0;
-            }
-        });
-
-        // Recurse into children (collections have child collections + items)
-        const sorted = [...collections, ...items, ...spacers];
-        return sorted.map((node) => {
-            if (node.children.length === 0) return node;
-            return { ...node, children: sortChildren(node.children) };
-        });
+/** What the tree takes from the library browser's settings. */
+function readLibrarySettings() {
+    const s = services.settings;
+    return {
+        pinned: storedStrings(s.evoPinnedCollections),
+        orders: s.evoCollectionOrder ?? {},
+        indent: s.evoCollectionIndent !== false,
+        recentlyRead: {
+            library: !!s.evoRecentlyRead,
+            all: !!s.evoRecentlyReadAll,
+        },
     };
-
-    // For root level: keep library order, but sort each library's children
-    return roots.map((root) => {
-        if (root.nodeType === "spacer" || root.children.length === 0)
-            return root;
-        return { ...root, children: sortChildren(root.children) };
-    });
 }
 
-/** Root React component for the Zotero library tree with search, refresh, and virtual scrolling. */
-export const ZotFlowTree = () => {
-    const [rawData, setRawData] = useState<TreeTransferPayload | null>(null);
-    const [term, setTerm] = useState("");
-    const [searchState, setSearchState] = useState<{
-        term: string;
-        matchKeys: Set<string>;
-        freeTokens: string[];
-    }>({ term: "", matchKeys: new Set<string>(), freeTokens: [] });
-    const [loading, setLoading] = useState(true);
-    const containerRef = useRef<HTMLDivElement>(null);
-    const searchInputRef = useRef<HTMLInputElement>(null);
-    const [dims, setDims] = useState({ w: 300, h: 500 });
-
-    // Sort state — initialised from persisted settings
-    const [collectionSort, setCollectionSort] = useState<CollectionSortOrder>(
-        () => services.settings.treeCollectionSort,
+function isFolder(line: SidebarLine | undefined): line is FolderLine {
+    return (
+        !!line &&
+        (line.kind === "library" ||
+            line.kind === "collection" ||
+            line.kind === "place")
     );
+}
+
+/** Lines that can be selected (with the arrow keys, too). */
+function selectable(line: SidebarLine | undefined): boolean {
+    return !!line && (line.kind === "card" || isFolder(line));
+}
+
+/** Root React component for the Zotero library tree in the sidebar. */
+export const ZotFlowTree = () => {
+    const [libraries, setLibraries] = useState<EvoLibraryNode[] | null>(null);
+    const [counts, setCounts] = useState<Record<string, number>>({});
+    const [items, setItems] = useState<ReadonlyMap<string, EvoItemRow[]>>(
+        () => new Map(),
+    );
+    const [open, setOpen] = useState<ReadonlySet<string>>(
+        () => new Set(storedStrings(services.settings.evoSidebarOpen)),
+    );
+    const [lib, setLib] = useState(readLibrarySettings);
     const [itemSort, setItemSort] = useState<ItemSortOrder>(
         () => services.settings.treeItemSort,
     );
+    const [term, setTerm] = useState("");
+    const [search, setSearch] = useState<{
+        term: string;
+        rows: EvoItemRow[];
+        tokens: string[];
+    } | null>(null);
+    const [searchFolded, setSearchFolded] = useState<ReadonlySet<number>>(
+        () => new Set(),
+    );
+    const [selected, setSelected] = useState<string | null>(null);
+    const [syncHealth, setSyncHealth] = useState<SyncHealth>(() => new Map());
+    const [view, setView] = useState({ top: 0, height: 600 });
+    const scrollRef = useRef<HTMLDivElement>(null);
+    const searchInputRef = useRef<HTMLInputElement>(null);
+    /** Places asked for and not answered yet (so each is asked once). */
+    const asked = useRef(new Set<string>());
+    /** Bumped on a reload: answers to an older one are dropped. */
+    const generation = useRef(0);
 
-    // Resize Observer
-    useLayoutEffect(() => {
-        if (!containerRef.current) return;
-        const obs = new ResizeObserver((entries) => {
-            const entry = entries[0];
-            if (entry) {
-                setDims({
-                    w: entry.contentRect.width,
-                    h: entry.contentRect.height,
-                });
-            }
-        });
-        obs.observe(containerRef.current);
-        return () => obs.disconnect();
-    }, []);
+    useEffect(() => subscribeSyncHealth(setSyncHealth), []);
+    useEffect(
+        () =>
+            services.eventHub.settingsSaved.subscribe(() =>
+                setLib(readLibrarySettings()),
+            ),
+        [],
+    );
 
     // Attach operator/value autocomplete to the search input (once).
     useEffect(() => {
@@ -280,219 +144,346 @@ export const ZotFlowTree = () => {
         );
     }, []);
 
-    useEffect(() => {
-        const loadTree = async () => {
-            setLoading(true);
-            try {
-                const flat = await workerBridge.treeView.getOptimizedTree();
-                setRawData(flat);
-            } catch (err) {
+    const loadTree = useCallback(async () => {
+        const [list, numbers] = await Promise.all([
+            workerBridge.evoLibrary.getCollectionTree(),
+            workerBridge.evoLibrary.sidebarCounts(),
+        ]);
+        setLibraries(list);
+        setCounts(numbers);
+    }, []);
+
+    const loadPlace = useCallback((id: string, gen: number) => {
+        const scope = placeScope(id);
+        if (!scope) return;
+        asked.current.add(id);
+        workerBridge.evoLibrary
+            .listItems(scope, { counts: false })
+            .then((rows) => {
+                if (gen !== generation.current) return;
+                setItems((current) => new Map(current).set(id, rows));
+            })
+            .catch((err: unknown) =>
                 services.logService.error(
-                    "Failed to load tree",
+                    "Failed to list the items",
                     "TreeView",
                     err,
-                );
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        void loadTree();
-    }, []);
-
-    // Debounced worker-side fuzzy search. Results (matched entity keys +
-    // highlight tokens) are cached and applied synchronously by `matchNode`.
-    useEffect(() => {
-        const trimmed = term.trim();
-        if (!trimmed) {
-            setSearchState({
-                term: "",
-                matchKeys: new Set<string>(),
-                freeTokens: [],
+                ),
+            )
+            .finally(() => {
+                if (gen === generation.current) asked.current.delete(id);
             });
-            return;
-        }
-
-        let cancelled = false;
-        const handle = window.setTimeout(() => {
-            void (async () => {
-                try {
-                    const res = await workerBridge.treeView.searchTree(trimmed);
-                    if (!cancelled) {
-                        setSearchState({
-                            term: trimmed,
-                            matchKeys: new Set(res.matchedKeys),
-                            freeTokens: res.freeTokens,
-                        });
-                    }
-                } catch (err) {
-                    services.logService.error(
-                        "Tree search failed",
-                        "TreeView",
-                        err,
-                    );
-                }
-            })();
-        }, 150);
-
-        return () => {
-            cancelled = true;
-            window.clearTimeout(handle);
-        };
-    }, [term]);
-
-    // Refresh tree data when the worker reports a change: patch the items
-    // named, or rebuild. At most one refresh runs; changes arriving
-    // meanwhile are folded into the next one.
-    useEffect(() => {
-        let running = false;
-        let pending: TreeChange[] | "full" | null = null;
-
-        const refresh = async (change: TreeChange[] | "full") => {
-            if (change !== "full") {
-                const patches = await Promise.all(
-                    change.map((c) =>
-                        workerBridge.treeView.patchEntities(c.libraryID, c.keys),
-                    ),
-                );
-                if (patches.every((p) => p !== null)) {
-                    const merged = Object.assign({}, ...patches) as EntityMap;
-                    setRawData((prev) =>
-                        prev
-                            ? { ...prev, entities: { ...prev.entities, ...merged } }
-                            : prev,
-                    );
-                    return;
-                }
-            }
-            await workerBridge.treeView.refreshTree();
-            const flat = await workerBridge.treeView.getOptimizedTree();
-            setRawData(flat);
-        };
-
-        const onChange = (change?: TreeChange) => {
-            if (!change || pending === "full") pending = "full";
-            else pending = [...(pending ?? []), change];
-            if (running) return;
-            running = true;
-            void (async () => {
-                while (pending) {
-                    const next = pending;
-                    pending = null;
-                    try {
-                        await refresh(next);
-                    } catch (err) {
-                        services.logService.error(
-                            "Failed to refresh tree",
-                            "TreeView",
-                            err,
-                        );
-                    }
-                }
-                running = false;
-            })();
-        };
-
-        return services.eventHub.treeChanged.subscribe(onChange);
     }, []);
 
-    // Prevent react-dnd from interfering with global events
-    const voidElement = useMemo(() => createDiv(), []);
+    useEffect(() => {
+        loadTree().catch((err: unknown) =>
+            services.logService.error("Failed to load tree", "TreeView", err),
+        );
+    }, [loadTree]);
 
-    const handleRefresh = async () => {
-        try {
-            await workerBridge.treeView.refreshTree();
-            const flat = await workerBridge.treeView.getOptimizedTree();
-            setRawData(flat);
-        } catch (err) {
+    const itemsRef = useRef(items);
+    itemsRef.current = items;
+    const openRef = useRef(open);
+    openRef.current = open;
+
+    // The library changed: the collections, the counts, the open lists
+    // (kept on screen until their new rows come; closed ones are dropped,
+    // to be read again when opened) and the search again.
+    const reload = useCallback(() => {
+        const gen = ++generation.current;
+        asked.current.clear();
+        void workerBridge.treeView.refreshTree();
+        loadTree().catch((err: unknown) =>
             services.logService.error(
                 "Failed to refresh tree",
                 "TreeView",
                 err,
+            ),
+        );
+        const kept = new Map<string, EvoItemRow[]>();
+        for (const [id, rows] of itemsRef.current) {
+            if (!openRef.current.has(id)) continue;
+            kept.set(id, rows);
+            loadPlace(id, gen);
+        }
+        setItems(kept);
+        setSearch((current) => (current ? { ...current, term: "" } : current));
+    }, [loadTree, loadPlace]);
+    // What changed decides what is read again, at most every 400 ms: a sync,
+    // the collections or the tree's shape, all of it; an item's fields (a
+    // note's text, typed in a source note, comes every 2 s) only the open
+    // lists showing it, and the search's index is rebuilt at the next
+    // search; a read, the Recently Read lists. Annotations are not shown.
+    useEffect(() => {
+        const hub = services.eventHub;
+        let full = false;
+        let read = false;
+        const changed = new Set<string>();
+        let timer: number | null = null;
+        const flush = () => {
+            timer = null;
+            if (full) {
+                reload();
+            } else {
+                if (changed.size) void workerBridge.treeView.refreshTree();
+                const gen = generation.current;
+                for (const id of placesToRefresh(
+                    itemsRef.current,
+                    openRef.current,
+                    changed,
+                    read,
+                ))
+                    loadPlace(id, gen);
+            }
+            full = false;
+            read = false;
+            changed.clear();
+        };
+        const schedule = () => {
+            if (timer !== null) window.clearTimeout(timer);
+            timer = window.setTimeout(flush, 400);
+        };
+        const all = () => {
+            full = true;
+            schedule();
+        };
+        const offs = [
+            hub.treeChanged.subscribe((change) => {
+                if (!change) full = true;
+                else
+                    for (const key of change.keys)
+                        changed.add(`${change.libraryID}:${key}`);
+                schedule();
+            }),
+            hub.syncFinished.subscribe(all),
+            hub.collectionsChanged.subscribe(all),
+            hub.itemRead.subscribe(() => {
+                read = true;
+                schedule();
+            }),
+        ];
+        return () => {
+            if (timer !== null) window.clearTimeout(timer);
+            for (const off of offs) off();
+        };
+    }, [reload, loadPlace]);
+
+    // Debounced worker-side search across every library.
+    useEffect(() => {
+        const trimmed = term.trim();
+        if (!trimmed) {
+            setSearch(null);
+            return;
+        }
+        if (search?.term === trimmed) return;
+        let cancelled = false;
+        const handle = window.setTimeout(() => {
+            workerBridge.treeView
+                .searchTree(trimmed)
+                .then((res) => {
+                    if (cancelled) return;
+                    setSearch({
+                        term: trimmed,
+                        rows: res.rows,
+                        tokens: res.freeTokens,
+                    });
+                })
+                .catch((err: unknown) =>
+                    services.logService.error(
+                        "Tree search failed",
+                        "TreeView",
+                        err,
+                    ),
+                );
+        }, 150);
+        return () => {
+            cancelled = true;
+            window.clearTimeout(handle);
+        };
+    }, [term, search?.term]);
+
+    // A new search starts with every library unfolded.
+    useEffect(() => setSearchFolded(new Set()), [search?.term]);
+
+    const sort = useMemo(() => itemSortSpec(itemSort), [itemSort]);
+    const lines = useMemo<SidebarLine[]>(() => {
+        if (!libraries) return [];
+        if (term.trim() && search) {
+            return searchLines(
+                libraries,
+                search.rows,
+                searchFolded,
+                lib.orders,
             );
         }
+        return treeLines({
+            libraries,
+            pinned: lib.pinned,
+            orders: lib.orders,
+            open,
+            counts,
+            items,
+            sort,
+            recentlyRead: lib.recentlyRead,
+            indent: lib.indent,
+        });
+    }, [libraries, term, search, searchFolded, lib, open, counts, items, sort]);
+
+    // Read the lists the open places show and have not got yet.
+    useEffect(() => {
+        if (search) return;
+        for (const line of lines) {
+            if (line.kind !== "note" || !line.id.endsWith("/loading")) continue;
+            const place = line.parent;
+            if (place && !asked.current.has(place))
+                loadPlace(place, generation.current);
+        }
+    }, [lines, search, loadPlace]);
+
+    // Keep the open rows (collections gone from their library left out).
+    const storeOpen = useCallback(
+        (next: ReadonlySet<string>) => {
+            services.settings.evoSidebarOpen = keepOpenRows(
+                next,
+                libraries ?? [],
+            );
+            ff(services.saveSettings(), "Failed to save settings");
+        },
+        [libraries],
+    );
+
+    const toggle = useCallback(
+        (line: FolderLine, to?: boolean) => {
+            if (!line.arrow) return;
+            const want = to ?? !line.open;
+            if (want === line.open) return;
+            if (search && line.kind === "library") {
+                setSearchFolded((current) => {
+                    const next = new Set(current);
+                    if (want) next.delete(line.libraryID);
+                    else next.add(line.libraryID);
+                    return next;
+                });
+                return;
+            }
+            const next = new Set(open);
+            if (want) next.add(line.id);
+            else next.delete(line.id);
+            setOpen(next);
+            storeOpen(next);
+        },
+        [search, open, storeOpen],
+    );
+
+    // The window of lines on screen.
+    useLayoutEffect(() => {
+        const el = scrollRef.current;
+        if (!el) return;
+        const measure = () =>
+            setView({ top: el.scrollTop, height: el.clientHeight });
+        measure();
+        const obs = new ResizeObserver(measure);
+        obs.observe(el);
+        return () => obs.disconnect();
+    }, []);
+    const offsets = useMemo(() => lineOffsets(lines), [lines]);
+    const { start, end } = windowOf(
+        offsets,
+        view.top - LIST_PADDING,
+        view.height,
+    );
+    const onScroll = useCallback(() => {
+        const el = scrollRef.current;
+        if (el) setView({ top: el.scrollTop, height: el.clientHeight });
+    }, []);
+
+    // The selection goes when its line does.
+    useEffect(() => {
+        if (selected && !lines.some((l) => l.id === selected))
+            setSelected(null);
+    }, [lines, selected]);
+
+    /** Bring a line into view (arrow keys). */
+    const showLine = (index: number) => {
+        const el = scrollRef.current;
+        if (!el) return;
+        const top = (offsets[index] ?? 0) + LIST_PADDING;
+        const bottom = (offsets[index + 1] ?? 0) + LIST_PADDING;
+        if (top < el.scrollTop) el.scrollTop = top;
+        else if (bottom > el.scrollTop + el.clientHeight)
+            el.scrollTop = bottom - el.clientHeight;
     };
 
-    /** Open the Obsidian-native sort menu with collection and item sort options. */
+    const onKeyDown = (e: React.KeyboardEvent) => {
+        const at = lines.findIndex((l) => l.id === selected);
+        const line = lines[at];
+        const step = (dir: 1 | -1) => {
+            let i = at < 0 ? (dir > 0 ? -1 : lines.length) : at;
+            do i += dir;
+            while (i >= 0 && i < lines.length && !selectable(lines[i]));
+            const next = lines[i];
+            if (!next) return;
+            setSelected(next.id);
+            showLine(i);
+        };
+        if (e.key === "ArrowDown") step(1);
+        else if (e.key === "ArrowUp") step(-1);
+        else if (e.key === "ArrowRight" && isFolder(line)) {
+            if (line.arrow && !line.open) toggle(line, true);
+            else step(1);
+        } else if (e.key === "ArrowLeft" && line) {
+            if (isFolder(line) && line.open) toggle(line, false);
+            else {
+                // To the row this one is in (the library at the top).
+                const libraryID =
+                    line.kind === "card"
+                        ? line.row.libraryID
+                        : isFolder(line) && line.kind !== "library"
+                          ? line.libraryID
+                          : null;
+                const parent =
+                    line.parent ??
+                    (libraryID !== null ? `lib:${libraryID}` : null);
+                const i = lines.findIndex((l) => l.id === parent);
+                if (i >= 0) {
+                    setSelected(lines[i]!.id);
+                    showLine(i);
+                }
+            }
+        } else if (e.key === "Enter" && line) {
+            if (line.kind === "card") openCard(services.app, line.row);
+            else if (isFolder(line)) toggle(line);
+        } else return;
+        e.preventDefault();
+    };
+
+    /** Open the Obsidian-native sort menu with the item sort options. */
     const handleSortMenu = useCallback(
         (e: React.MouseEvent) => {
             const menu = new Menu();
-
-            for (const opt of COLLECTION_SORT_OPTIONS) {
-                menu.addItem((item) =>
-                    item
-                        .setTitle(`Collection: ${opt.label}`)
-                        .setChecked(collectionSort === opt.value)
-                        .setSection("collections")
-                        .onClick(() => {
-                            setCollectionSort(opt.value);
-                            services.settings.treeCollectionSort = opt.value;
-                            ff(services.saveSettings(), "Failed to save settings");
-                        }),
-                );
-            }
-
             for (const opt of ITEM_SORT_OPTIONS) {
                 menu.addItem((item) =>
                     item
-                        .setTitle(`Item: ${opt.label}`)
+                        .setTitle(opt.label)
                         .setChecked(itemSort === opt.value)
-                        .setSection("items")
                         .onClick(() => {
                             setItemSort(opt.value);
                             services.settings.treeItemSort = opt.value;
-                            ff(services.saveSettings(), "Failed to save settings");
+                            ff(
+                                services.saveSettings(),
+                                "Failed to save settings",
+                            );
                         }),
                 );
             }
-
             menu.showAtMouseEvent(e.nativeEvent);
         },
-        [collectionSort, itemSort],
+        [itemSort],
     );
 
-    const treeData = useMemo(() => {
-        if (!rawData) return [];
-        const tree = rebuildTreeFromWorker(rawData);
-        return sortTree(tree, collectionSort, itemSort);
-    }, [rawData, collectionSort, itemSort]);
-
-    // The matching logic for the tree view:
-    // - All children shown
-    // - Leaf matches balloon into attachments
-    // - Siblings stay collapsed
-    const effectiveMatchKeys = useMemo(() => {
-        const base = searchState.matchKeys;
-        if (base.size === 0) return base;
-
-        const result = new Set(base);
-        const visit = (nodes: ViewNode[]) => {
-            for (const n of nodes) {
-                if (n.children.length === 0) continue;
-                if (n.nodeType === "item") {
-                    const selfMatched = base.has(n.key);
-                    const childMatched = n.children.some((c) =>
-                        base.has(c.key),
-                    );
-                    if (selfMatched || childMatched) {
-                        result.add(n.key);
-                        for (const c of n.children) result.add(c.key);
-                    }
-                }
-                visit(n.children);
-            }
-        };
-        visit(treeData);
-        return result;
-    }, [treeData, searchState.matchKeys]);
-
-    const handleSearch = useCallback(
-        (node: NodeApi<ViewNode>): boolean => {
-            if (effectiveMatchKeys.size === 0) return false;
-            return effectiveMatchKeys.has(node.data.key);
-        },
-        [effectiveMatchKeys],
-    );
+    const tokens = search && term.trim() ? search.tokens : [];
+    const searching = !!term.trim();
+    const shown = lines.slice(start, end);
 
     return (
         <div className="zotflow-tree-view-layout">
@@ -500,16 +491,25 @@ export const ZotFlowTree = () => {
                 <div className="search-input-container global-search-input-container">
                     <input
                         ref={searchInputRef}
-                        placeholder="Search..."
+                        placeholder="Search all libraries..."
                         type="search"
                         value={term}
                         className="zotflow-tree-view-search-input"
                         onChange={(e) => setTerm(e.target.value)}
                     />
-                    <div
-                        aria-label="Clear search"
-                        onClick={() => setTerm("")}
-                    ></div>
+                    {term && (
+                        // Obsidian's own clear button (a div, as Obsidian's).
+                        <div
+                            role="button"
+                            className="search-input-clear-button"
+                            aria-label="Clear search"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                                setTerm("");
+                                searchInputRef.current?.focus();
+                            }}
+                        />
+                    )}
                 </div>
                 <div
                     className="clickable-icon"
@@ -518,55 +518,105 @@ export const ZotFlowTree = () => {
                 >
                     <ObsidianIcon icon="arrow-up-narrow-wide" />
                 </div>
-                <div
-                    className="clickable-icon"
-                    aria-label="Refresh Tree"
-                    onClick={() => void handleRefresh()}
-                >
-                    <ObsidianIcon icon="rotate-cw" />
-                </div>
             </div>
-            <div className="zotflow-tree-view-container" ref={containerRef}>
-                {loading && (
-                    <div
-                        style={{
-                            position: "absolute",
-                            top: "50%",
-                            left: "50%",
-                            transform: "translate(-50%, -50%)",
-                            color: "var(--icon-color)",
-                        }}
-                    >
+            <div
+                className="zotflow-evo-sb"
+                ref={scrollRef}
+                tabIndex={0}
+                role="tree"
+                onScroll={onScroll}
+                onKeyDown={onKeyDown}
+            >
+                {!libraries && (
+                    <div className="zotflow-evo-sb-loading">
                         <ObsidianIcon icon="loader" className="zotflow-spin" />
                     </div>
                 )}
-                {!loading && (
-                    <TreeSearchContext.Provider
-                        value={{
-                            matchKeys: searchState.matchKeys,
-                            freeTokens: searchState.freeTokens,
-                        }}
+                {libraries && !libraries.length && (
+                    <div className="zotflow-evo-sb-empty">
+                        No Zotero library synced yet.
+                    </div>
+                )}
+                {libraries && searching && !search && (
+                    <div className="zotflow-evo-sb-empty">Searching…</div>
+                )}
+                {libraries && (!searching || search) && (
+                    <div
+                        className="zotflow-evo-sb-lines"
+                        style={
+                            {
+                                "--zotflow-evo-sb-before": `${offsets[start] ?? 0}px`,
+                                "--zotflow-evo-sb-after": `${(offsets[offsets.length - 1] ?? 0) - (offsets[end] ?? 0)}px`,
+                            } as React.CSSProperties
+                        }
                     >
-                        <Tree
-                            data={treeData}
-                            width={dims.w}
-                            height={dims.h}
-                            rowHeight={28}
-                            indent={INDENT_SIZE}
-                            searchTerm={searchState.term}
-                            searchMatch={handleSearch}
-                            openByDefault={false}
-                            disableDrag={true}
-                            disableDrop={true}
-                            // ZotFlow Evo: several items can be selected in
-                            // the library browser tab (evo-browser.ts); the
-                            // sidebar tree never asks for more than one.
-                            disableMultiSelection={false}
-                            dndRootElement={voidElement}
-                        >
-                            {NodeItem}
-                        </Tree>
-                    </TreeSearchContext.Provider>
+                        {shown.map((line) => (
+                            <SidebarLineView
+                                key={line.id}
+                                line={line}
+                                indent={lib.indent}
+                                selected={line.id === selected}
+                                tokens={tokens}
+                                syncFailed={
+                                    line.kind === "library"
+                                        ? syncHealth.get(line.libraryID)
+                                              ?.message
+                                        : undefined
+                                }
+                                onSelect={() => setSelected(line.id)}
+                                onToggle={() => {
+                                    if (isFolder(line)) toggle(line);
+                                }}
+                                onOpen={() => {
+                                    if (line.kind === "card")
+                                        openCard(services.app, line.row);
+                                }}
+                                onMenu={(e) => {
+                                    if (isFolder(line)) {
+                                        // Ctrl/Cmd+right-click opens a collection in a tab.
+                                        if (
+                                            line.kind === "collection" &&
+                                            openCollectionFromTree(
+                                                {
+                                                    data: {
+                                                        nodeType: "collection",
+                                                        libraryID:
+                                                            line.libraryID,
+                                                        key: line.key ?? "",
+                                                    },
+                                                },
+                                                e,
+                                            )
+                                        )
+                                            return;
+                                        showFolderMenu(line, e.nativeEvent);
+                                    } else if (line.kind === "card") {
+                                        showCardMenu(
+                                            services.app,
+                                            line,
+                                            e.nativeEvent,
+                                        );
+                                    }
+                                }}
+                                onMiddle={(e) => {
+                                    if (
+                                        line.kind === "collection" &&
+                                        openCollectionFromTree(
+                                            {
+                                                data: {
+                                                    nodeType: "collection",
+                                                    libraryID: line.libraryID,
+                                                    key: line.key ?? "",
+                                                },
+                                            },
+                                            e,
+                                        )
+                                    )
+                                        e.preventDefault();
+                                }}
+                            />
+                        ))}
+                    </div>
                 )}
             </div>
         </div>

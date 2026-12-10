@@ -29,7 +29,7 @@ export class GeneralSection {
                 items: [
                     {
                         name: "Display Title Template",
-                        desc: "LiquidJS template for how Zotero items are titled in the library tree and in item search, using the same item variables as citation templates. Attachments keep their file names unless the template handles them (it checks item.itemType == \"attachment\"); they also have item.filename, item.contentType and item.linkMode. Notes and annotations keep their own names. Sorting by title follows it. Leave empty to show the Zotero title.",
+                        desc: "LiquidJS template for how Zotero items are titled in item search, using the same item variables as citation templates; the search of the sidebar's library tree matches it too (its cards show the Zotero title, creator, year and type). Attachments keep their file names unless the template handles them (it checks item.itemType == \"attachment\"); they also have item.filename, item.contentType and item.linkMode. Notes and annotations keep their own names. Leave empty to show the Zotero title.",
                         control: {
                             type: "text",
                             key: "itemDisplayTitleTemplate",

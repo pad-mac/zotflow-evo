@@ -79,29 +79,18 @@ export class EvoLibraryView extends ItemView implements FilterableView {
         return this.evoTarget;
     }
 
-    /** Show a collection (null: the library) with an item selected. */
-    reveal(
-        libraryID: number,
-        collectionKey: string | null,
-        itemKey: string,
-        tries = 40,
-    ) {
+    /** Show a collection (or the library, its trash, a Recently Read) with an item selected. */
+    reveal(target: BrowserTarget, itemKey: string, tries = 40) {
         // A tab opened just now draws its browser a moment later.
         if (!this.control.current) {
             if (tries > 0)
                 window.setTimeout(
-                    () =>
-                        this.reveal(
-                            libraryID,
-                            collectionKey,
-                            itemKey,
-                            tries - 1,
-                        ),
+                    () => this.reveal(target, itemKey, tries - 1),
                     50,
                 );
             return;
         }
-        this.control.current.reveal(libraryID, collectionKey, itemKey);
+        this.control.current.reveal(target, itemKey);
     }
 
     /** Show a library or collection (null: My Library). */

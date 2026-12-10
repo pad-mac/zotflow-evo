@@ -25,6 +25,7 @@ import type { ZotFlowCitationPayload } from "ui/editor/citation-helper";
 import type { AnnotationJSON } from "types/zotero-reader";
 import type { AttachmentKind } from "utils/evo-library-model";
 import type { EvoScope } from "worker/services/evo-library";
+import type { CollectionTarget } from "ui/evo-library/CollectionPane";
 
 export const LIBRARY_VIEW_TYPE = "zotflow-evo-library";
 export const COLLECTION_VIEW_TYPE = "zotflow-evo-collection";
@@ -101,23 +102,26 @@ export async function openLibraryBrowser(app: App): Promise<WorkspaceLeaf> {
 
 /**
  * Show an item in the library browser: in a collection (null: the whole
- * library), selected.
+ * library), selected; the collections above it are opened. `where` (beta.42,
+ * the sidebar): in the library's trash, or in a Recently Read instead.
  */
 export async function revealInLibrary(
     app: App,
     libraryID: number,
     collectionKey: string | null,
     itemKey: string,
+    where: { trash?: boolean; recent?: "library" | "all" } = {},
 ): Promise<void> {
     const leaf = await openLibraryBrowser(app);
     const view = leaf.view as unknown as {
-        reveal?: (
-            libraryID: number,
-            collectionKey: string | null,
-            itemKey: string,
-        ) => void;
+        reveal?: (target: CollectionTarget, itemKey: string) => void;
     };
-    view.reveal?.(libraryID, collectionKey, itemKey);
+    const target: CollectionTarget = where.trash
+        ? { libraryID, collectionKey: null, trash: true }
+        : where.recent
+          ? { libraryID, collectionKey: null, recent: where.recent }
+          : { libraryID, collectionKey };
+    view.reveal?.(target, itemKey);
 }
 
 /** Open one collection in a tab of its own: its name and its items. */

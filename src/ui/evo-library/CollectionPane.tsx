@@ -20,6 +20,7 @@ import { subscribeSyncHealth } from "services/evo-sync-health";
 import { Icon } from "ui/evo-library/parts";
 import {
     PINNED_SIBLINGS,
+    collectionAncestors,
     collectionId,
     collectionParents,
     flatGuideMarks,
@@ -110,6 +111,12 @@ export interface CollectionPaneProps {
     initialClosedLibraries?: readonly number[];
     /** A collection or library was opened or folded. */
     onFolds?: (open: string[], closedLibraries: number[]) => void;
+    /**
+     * A collection shown from elsewhere ("Open in library", beta.42): the
+     * collections above it are opened and its library unfolded. A new
+     * object each time.
+     */
+    reveal?: { libraryID: number; collectionKey: string } | null;
 }
 
 const MIME_COLLECTION = "application/x-zotflow-evo-collection";
@@ -208,6 +215,7 @@ export function CollectionPane({
     initialOpen,
     initialClosedLibraries,
     onFolds,
+    reveal,
 }: CollectionPaneProps) {
     const parents = collectionParents(libraries);
     // Expanded collections (collections start closed) and collapsed
@@ -245,6 +253,30 @@ export function CollectionPane({
             doc.removeEventListener("drop", clear, true);
         };
     }, []);
+
+    // A collection shown from elsewhere: open what is above it.
+    useEffect(() => {
+        if (!reveal) return;
+        const above = collectionAncestors(
+            parents,
+            reveal.libraryID,
+            reveal.collectionKey,
+        );
+        setOpen((current) => {
+            const missing = above.filter((id) => !current.has(id));
+            if (!missing.length) return current;
+            const next = new Set(current);
+            for (const id of missing) next.add(id);
+            return next;
+        });
+        setClosedLibraries((current) => {
+            if (!current.has(reveal.libraryID)) return current;
+            const next = new Set(current);
+            next.delete(reveal.libraryID);
+            return next;
+        });
+        // Only when asked again (`parents` is made anew on every render).
+    }, [reveal]);
 
     // A sub-collection being created shows under its parent: open it.
     useEffect(() => {
